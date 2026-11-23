@@ -1,5 +1,7 @@
 // さがす画面の条件 ⇄ URL クエリ (docs/ui-design.md §3.2)。サーバーとクライアントの両方で使う
-import { UI_VARIANT } from "@/lib/variant";
+import { SHOW_COVERS } from "@/lib/variant";
+import * as coverSearch from "@/variants/cover/search";
+import * as nocoverSearch from "@/variants/nocover/search";
 
 export type TagMode = "and" | "or";
 export type SortKey = "new" | "popularity" | "title";
@@ -8,19 +10,8 @@ export type SortKey = "new" | "popularity" | "title";
 //   書影なし: あらすじ型 (初期値) / 文字カード型 / 目録型
 export type ViewKey = "cover" | "list" | "syn" | "card" | "table";
 
-export const VIEW_OPTIONS: { value: ViewKey; label: string }[] =
-  UI_VARIANT === "cover"
-    ? [
-        { value: "cover", label: "書影" },
-        { value: "list", label: "リスト" },
-      ]
-    : [
-        { value: "card", label: "カード" },
-        { value: "table", label: "表" },
-        { value: "syn", label: "あらすじ" },
-      ];
-
-export const DEFAULT_VIEW: ViewKey = UI_VARIANT === "cover" ? "cover" : "syn";
+// 選択肢と初期値は版ごとのファイルにある (クライアント部品からも読むので、variants/index.ts とは別に選ぶ)
+export const { VIEW_OPTIONS, DEFAULT_VIEW } = SHOW_COVERS ? coverSearch : nocoverSearch;
 
 export type SearchState = {
   q: string;

@@ -342,6 +342,11 @@ lib/format/date.ts               # 10/10(土)・10.10・2026/10/10 の3形式。
 | OGP の画像 | 書影 | なし |
 
 - 版で変わるのは見た目の部品だけ。データの取得・検索・ログイン・お気に入りは共通
-- 版で切り替える部品: `SeriesCollection` (ホーム・似ているシリーズ・マイページ)、`ResultsView` (さがす)、詳細ページの `CoverLayout` / `TextLayout`、`VolumeTable` と新刊カレンダーの書影の列
+- 版で変わるコードは `src/variants/` に版ごとに分けて置く (2026-11-02)。`cover/` と `nocover/` は同じ名前のものを同じ形で持ち、どちらを使うかは `src/variants/index.ts` の1か所だけで決める
+  - `collection.tsx`: `SeriesCollection` (ホーム・似ているシリーズ・マイページの並べ方)
+  - `home.tsx`: 新作・新刊の件数と読み込み中の枠、新刊カレンダーの書影の列
+  - `detail.tsx`: 作品詳細の本体 (`DetailLayout`)・余白・OGP の画像。`volume-table.tsx`: 巻一覧
+  - `search.ts`: さがすの「表示」の選択肢と初期値。クライアント部品からも読むので、`features/search/params.ts` で別に選ぶ
+  - 両方の版が使う部品は今までどおり `src/components/` (詳細ページの共通部品は `series/detail-parts.tsx`)。`ResultsView` (さがす) は URL の表示の種類で切り替わるので版の分岐は持たない
 - 版にない表示を URL で指定されたとき (例: 書影ありの版で `?view=table`) は、その版の初期値で表示する
 - ローカルで両方を同時に動かすときは、書影なしの版を `NEXT_DIST_DIR=.next-nocover` で別の置き場所にする (`.claude/launch.json` の `ranobe-next-nocover`、ポート 3101)

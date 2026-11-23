@@ -3,9 +3,11 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { SectionHeading } from "@/components/common/section-heading";
-import { SeriesCollection } from "@/components/series/series-collection";
 import { cardsByIds } from "@/features/series/queries";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
+import { variant } from "@/variants";
+
+const { SeriesCollection } = variant;
 
 export const metadata: Metadata = { title: "マイページ" };
 

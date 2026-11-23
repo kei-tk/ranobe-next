@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { CoverImage } from "@/components/common/cover-image";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 import { tagLine, type CardWithReason } from "@/features/series/types";
 import { formatDotDate, formatShortDate, formatVolumes } from "@/lib/format";
@@ -18,6 +19,7 @@ export function SeriesList({
   highlight = [],
   lead = "date",
   showCover = false,
+  scroll = false,
 }: {
   cards: CardWithReason[];
   layout: ListLayout;
@@ -27,9 +29,11 @@ export function SeriesList({
   lead?: "date" | "rank";
   // 目録型に書影の列を出す (書影ありの版だけ)
   showCover?: boolean;
+  // 目録型の行を、見出しの行を残したまま一覧の中だけでスクロールさせる (新刊カレンダー)
+  scroll?: boolean;
 }) {
   if (layout === "card") return <TextCardGrid cards={cards} />;
-  if (layout === "table") return <SeriesTable cards={cards} lead={lead} showCover={showCover} />;
+  if (layout === "table") return <SeriesTable cards={cards} lead={lead} showCover={showCover} scroll={scroll} />;
   return <SynopsisList cards={cards} highlight={highlight} />;
 }
 
@@ -110,10 +114,51 @@ function TextCardGrid({ cards }: { cards: CardWithReason[] }) {
 }
 
 // 目録型: 発売日 (または順位) | タイトル / 著者 | レーベル | 巻数。スマホではレーベルと巻数をタイトルの下にまとめる
-function SeriesTable({ cards, lead, showCover }: { cards: CardWithReason[]; lead: "date" | "rank"; showCover: boolean }) {
+function SeriesTable({
+  cards,
+  lead,
+  showCover,
+  scroll,
+}: {
+  cards: CardWithReason[];
+  lead: "date" | "rank";
+  showCover: boolean;
+  scroll: boolean;
+}) {
   const grid = showCover
     ? "grid grid-cols-[72px_52px_minmax(0,1fr)] gap-5 sm:grid-cols-[72px_52px_minmax(0,1fr)_140px_64px]"
     : "grid grid-cols-[72px_minmax(0,1fr)] gap-5 sm:grid-cols-[72px_minmax(0,1fr)_140px_64px]";
+  const rows = (
+    <ol className="m-0 list-none p-0">
+      {cards.map((c, i) => (
+        <li key={c.series_id}>
+          <Link
+            href={`/series/${c.series_id}`}
+            className={`${grid} items-center border-b border-line py-3 text-foreground no-underline hover:bg-accent`}
+          >
+            <span className="text-xl font-extrabold tracking-[-.01em]">
+              {lead === "rank" ? String(i + 1).padStart(2, "0") : formatDotDate(c.latest_published_date)}
+            </span>
+            {showCover ? <CoverImage src={c.cover_image_url} alt={c.series_title} sizes="52px" /> : null}
+            <span className="flex min-w-0 flex-col gap-[3px]">
+              {c.reason ? <span className="text-[11px] font-bold text-accent-text">{c.reason}</span> : null}
+              <span className="text-[15px] leading-snug font-bold">{c.series_title}</span>
+              <span className="text-xs text-muted-foreground">
+                {c.author}
+                {"　"}
+                {tagLine(c)}
+              </span>
+              <span className="text-xs text-muted-foreground sm:hidden">
+                {[c.imprint, formatVolumes(c.volume_count)].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+            <span className="hidden text-[13px] sm:block">{c.imprint}</span>
+            <span className="hidden text-[13px] sm:block">{formatVolumes(c.volume_count)}</span>
+          </Link>
+        </li>
+      ))}
+    </ol>
+  );
   return (
     <div className="flex flex-col">
       <div className={`${grid} border-b border-border py-2 text-[11px] tracking-[.06em] text-muted-foreground`} aria-hidden>
@@ -123,35 +168,8 @@ function SeriesTable({ cards, lead, showCover }: { cards: CardWithReason[]; lead
         <span className="hidden sm:block">レーベル</span>
         <span className="hidden sm:block">巻数</span>
       </div>
-      <ol className="m-0 list-none p-0">
-        {cards.map((c, i) => (
-          <li key={c.series_id}>
-            <Link
-              href={`/series/${c.series_id}`}
-              className={`${grid} items-center border-b border-line py-3 text-foreground no-underline hover:bg-accent`}
-            >
-              <span className="text-xl font-extrabold tracking-[-.01em]">
-                {lead === "rank" ? String(i + 1).padStart(2, "0") : formatDotDate(c.latest_published_date)}
-              </span>
-              {showCover ? <CoverImage src={c.cover_image_url} alt={c.series_title} sizes="52px" /> : null}
-              <span className="flex min-w-0 flex-col gap-[3px]">
-                {c.reason ? <span className="text-[11px] font-bold text-accent-text">{c.reason}</span> : null}
-                <span className="text-[15px] leading-snug font-bold">{c.series_title}</span>
-                <span className="text-xs text-muted-foreground">
-                  {c.author}
-                  {"　"}
-                  {tagLine(c)}
-                </span>
-                <span className="text-xs text-muted-foreground sm:hidden">
-                  {[c.imprint, formatVolumes(c.volume_count)].filter(Boolean).join(" · ")}
-                </span>
-              </span>
-              <span className="hidden text-[13px] sm:block">{c.imprint}</span>
-              <span className="hidden text-[13px] sm:block">{formatVolumes(c.volume_count)}</span>
-            </Link>
-          </li>
-        ))}
-      </ol>
+      {/* 高さを決めるのは中の Viewport なので、そちらに上限を付ける */}
+      {scroll ? <ScrollArea className="[&>[data-slot=scroll-area-viewport]]:max-h-[480px]">{rows}</ScrollArea> : rows}
     </div>
   );
 }

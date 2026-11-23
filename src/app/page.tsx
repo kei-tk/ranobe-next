@@ -4,12 +4,14 @@ import { Suspense } from "react";
 
 import { SectionHeading } from "@/components/common/section-heading";
 import { ReleaseCalendar } from "@/components/home/release-calendar";
-import { RELEASE_COUNT, SeriesCollection } from "@/components/series/series-collection";
 import { Button } from "@/components/ui/button";
 import { getRecentReleases, getRecommendationsForMe } from "@/features/series/queries";
 import { pickRandom } from "@/lib/random";
 import { getCurrentUser } from "@/lib/supabase/server";
-import { SHOW_COVERS } from "@/lib/variant";
+import { variant } from "@/variants";
+
+// 版 (書影あり / なし) で変わる部品は variants/ にある
+const { RELEASE_COUNT, ReleasesSkeleton, SeriesCollection } = variant;
 
 // ホーム (docs/ui-design.md §3.1)
 export default function HomePage() {
@@ -21,7 +23,7 @@ export default function HomePage() {
 
       <section className="flex flex-col gap-5">
         <SectionHeading title="新作・新刊" note="最近発売された作品からランダムに表示" />
-        <Suspense fallback={<GridSkeleton count={RELEASE_COUNT} />}>
+        <Suspense fallback={<ReleasesSkeleton count={RELEASE_COUNT} />}>
           <RecentReleases />
         </Suspense>
       </section>
@@ -75,32 +77,5 @@ async function ForYou() {
         </p>
       )}
     </section>
-  );
-}
-
-function GridSkeleton({ count }: { count: number }) {
-  if (SHOW_COVERS) {
-    // 書影ありの版は横スクロールの1行 (SeriesRow) と同じ形
-    return (
-      <div className="flex gap-x-5 overflow-hidden pb-4" aria-hidden>
-        {Array.from({ length: count }, (_, i) => (
-          <div key={i} className="flex w-[156px] shrink-0 flex-col gap-2.5">
-            <div className="aspect-[3/4] animate-pulse bg-muted" />
-            <div className="h-4 w-3/4 animate-pulse bg-muted" />
-          </div>
-        ))}
-      </div>
-    );
-  }
-  return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] gap-x-8" aria-hidden>
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="flex flex-col gap-2 border-t-2 border-border pt-[18px] pb-[22px]">
-          <div className="h-6 w-3/4 animate-pulse bg-muted" />
-          <div className="h-3 w-1/2 animate-pulse bg-muted" />
-          <div className="h-16 animate-pulse bg-muted" />
-        </div>
-      ))}
-    </div>
   );
 }
