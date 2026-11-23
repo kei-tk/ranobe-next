@@ -7,7 +7,7 @@ import { ResultsView } from "@/components/search/results-view";
 import { SearchControls, SelectedTags } from "@/components/search/search-controls";
 import { Button } from "@/components/ui/button";
 import { parseSearchState, searchHref, selectedTags, toQueryString, type SearchState } from "@/features/search/params";
-import { facetCounts, searchSeries, type SearchResult } from "@/features/search/queries";
+import { facetCounts, searchSeries, type FacetCount, type SearchResult } from "@/features/search/queries";
 import { getAllTagCounts } from "@/features/series/queries";
 
 export const metadata: Metadata = { title: "さがす" };
@@ -33,11 +33,13 @@ async function SearchBody({ searchParams }: { searchParams: PageProps<"/search">
   const key = toQueryString(state);
   // 検索結果は待たずに始めておき、件数と結果の2か所で同じ1回の問い合わせを使う
   const result = searchSeries(state, 0);
-  // チップの件数とタグの一覧はキャッシュが効きやすいので、ここで待ってから表と操作を描く
-  const [counts, allTags] = await Promise.all([facetCounts(state.q, state.author), getAllTagCounts()]);
+  // タグの一覧は条件によらず同じで、長くキャッシュしているので待ってよい
+  const allTags = await getAllTagCounts();
 
-  // 結果の部分は条件ごとに key を変えて新しい Suspense にする。
-  // そうしないとページの移動 (トランジション) が結果まで待ち、押したタグや並び順が画面に出るのが遅れる
+  // 遅い問い合わせを待つ部分は、条件ごとに key を変えて新しい Suspense にする。
+  // そうしないとページの移動 (トランジション) がそこまで待ち、押したタグや入力した語が画面に出るのが遅れる
+  //   チップの件数: 入力した語と著者で変わる (タグや並び順だけの変更では key が同じなので、前の表を出したまま差し替える)
+  //   件数・結果: 条件すべてで変わる
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
@@ -48,7 +50,12 @@ async function SearchBody({ searchParams }: { searchParams: PageProps<"/search">
       </div>
 
       <div className="flex flex-col">
-        <FacetTable state={state} counts={counts} allTags={allTags} />
+        <Suspense
+          key={`${state.q}\u0000${state.author}`}
+          fallback={<FacetTable state={state} counts={null} allTags={allTags} />}
+        >
+          <Facets state={state} allTags={allTags} />
+        </Suspense>
         <SearchControls state={state} />
       </div>
 
@@ -59,6 +66,10 @@ async function SearchBody({ searchParams }: { searchParams: PageProps<"/search">
       </Suspense>
     </div>
   );
+}
+
+async function Facets({ state, allTags }: { state: SearchState; allTags: FacetCount[] }) {
+  return <FacetTable state={state} counts={await facetCounts(state.q, state.author)} allTags={allTags} />;
 }
 
 async function ResultCount({ result }: { result: Promise<SearchResult> }) {

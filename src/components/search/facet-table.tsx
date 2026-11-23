@@ -16,16 +16,17 @@ const VISIBLE: Record<Category, number> = { genre: 99, atmosphere: 99, sub_genre
 
 // 絞り込みの表 (docs/ui-design.md §3.2)。チップの件数は「入力した語だけで絞った集合」で数えたもの。
 // 一覧に出すタグの種類は、条件なしのときに存在するタグ (allTags) で決める (0件のチップも薄く出すため)
+// counts が null のときは件数を数えている途中。条件なしの件数の順に並べ、数字は出さない
 export function FacetTable({
   state,
   counts,
   allTags,
 }: {
   state: SearchState;
-  counts: FacetCount[];
+  counts: FacetCount[] | null;
   allTags: FacetCount[];
 }) {
-  const countOf = new Map(counts.map((c) => [`${c.category}:${c.tag}`, c.n]));
+  const countOf = counts ? new Map(counts.map((c) => [`${c.category}:${c.tag}`, c.n])) : null;
 
   return (
     <div className="flex flex-col border-t-2 border-foreground">
@@ -33,7 +34,7 @@ export function FacetTable({
         const selected = state[CATEGORY_KEYS[category]];
         const tags = allTags
           .filter((t) => t.category === category)
-          .map((t) => ({ tag: t.tag, n: countOf.get(`${category}:${t.tag}`) ?? 0 }))
+          .map((t) => ({ tag: t.tag, n: countOf ? (countOf.get(`${category}:${t.tag}`) ?? 0) : t.n }))
           // 選んだもの → 件数の多い順。サブジャンルは件数の差が大きいので、多い順に並べないと探せない
           .sort((a, b) => Number(selected.includes(b.tag)) - Number(selected.includes(a.tag)) || b.n - a.n);
         const visible = tags.slice(0, VISIBLE[category]);
@@ -46,7 +47,7 @@ export function FacetTable({
               {selected.length ? <span className="text-[11px] text-accent-text">{selected.length}件選択</span> : null}
             </div>
             <div className="flex flex-col gap-2">
-              <ChipList state={state} category={category} tags={visible} selected={selected} />
+              <ChipList state={state} category={category} tags={visible} selected={selected} showCount={countOf !== null} />
               {rest.length ? (
                 <details className="group">
                   <summary className="w-fit cursor-pointer list-none text-[13px] font-extrabold text-accent-text hover:underline">
@@ -54,7 +55,7 @@ export function FacetTable({
                     <span className="hidden group-open:inline">閉じる</span>
                   </summary>
                   <div className="pt-2">
-                    <ChipList state={state} category={category} tags={rest} selected={selected} />
+                    <ChipList state={state} category={category} tags={rest} selected={selected} showCount={countOf !== null} />
                   </div>
                 </details>
               ) : null}
@@ -71,11 +72,13 @@ function ChipList({
   category,
   tags,
   selected,
+  showCount,
 }: {
   state: SearchState;
   category: Category;
   tags: { tag: string; n: number }[];
   selected: string[];
+  showCount: boolean;
 }) {
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -83,7 +86,7 @@ function ChipList({
         const on = selected.includes(tag);
         const base = "inline-flex items-center gap-1.5 border px-2.5 py-[5px] text-[13px] no-underline transition-colors";
         // 0件のチップは押せない (選んでいるものは外せるように押せるまま)
-        if (n === 0 && !on) {
+        if (showCount && n === 0 && !on) {
           return (
             <span key={tag} aria-disabled className={cn(base, "border-chip-border text-foreground opacity-40")}>
               {tag}
@@ -105,7 +108,7 @@ function ChipList({
             )}
           >
             {tag}
-            <span className="text-[11px] opacity-75">{n}</span>
+            {showCount ? <span className="text-[11px] opacity-75">{n}</span> : null}
           </Link>
         );
       })}
