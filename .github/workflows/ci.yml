@@ -1,0 +1,132 @@
+# CI: push と PR のたびに、lint・型チェック・単体テスト・Storybook のテスト・結合テスト・E2E テスト (書影あり/なし) を流す。
+# 結合テストと E2E は、ランナーの Docker で立てたローカルの Supabase (supabase/ のマイグレーションと架空の作品データ) を使う。
+# 本番の Supabase には繋がないので、GitHub Secrets は要らない
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# 同じブランチに続けて push したら、古いほうの実行は止める (確かめたいのは最新のコミット)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# リポジトリを読むだけ。書き込みの権限はどのジョブにも渡さない
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+  # テストで使わない Supabase のサービス (管理画面・ストレージ・ログ集めなど) は起動しない。起動の時間とメモリを減らすため
+  SUPABASE_EXCLUDE: studio,postgres-meta,imgproxy,mailpit,logflare,vector,supavisor,realtime,storage-api,edge-runtime
+
+jobs:
+  check:
+    name: lint・型チェック・単体テスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 取得のあとは git の認証情報を使わないので、ランナーに残さない
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+  storybook:
+    name: Storybook (操作・アクセシビリティ・見た目)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # 見た目の基準を撮る scripts/visual-docker.sh と同じイメージで流す (OS やフォントが違うと見た目がずれる)。
+    # 版は package.json の @playwright/test と揃える
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.0-noble
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # CI では基準の無いストーリーを新しく撮らず、失敗にする (基準は手元の Docker で撮って git に入れる)。
+      # 基準の画像がまだ1枚も無いあいだは、見た目の比較を飛ばして警告を出し、操作とアクセシビリティだけを確かめる
+      - name: ストーリーのテスト
+        run: |
+          if ls tests/visual/screenshots/*-linux.png >/dev/null 2>&1; then
+            npm run test:visual
+          else
+            echo "::warning::見た目の基準の画像 (tests/visual/screenshots/*-linux.png) がまだ無いので、見た目の比較は飛ばしました。npm run test:visual:docker で撮ってコミットしてください"
+            npm run test:storybook
+          fi
+      # 見た目がずれたときは、基準・いまの見た目・差分の画像を残す
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: storybook-visual-diff
+          path: .vitest/attachments/
+          retention-days: 7
+
+  integration:
+    name: 結合テスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # 初回の起動で、マイグレーションと seed.sql も流れる
+      - name: ローカルの Supabase を起動する
+        run: npm run db:start -- -x "$SUPABASE_EXCLUDE"
+      - run: npm run test:integration
+
+  e2e:
+    name: E2E (${{ matrix.variant }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # 片方の版が落ちても、もう片方は最後まで流す (どちらの版の問題かを分けるため)
+      fail-fast: false
+      matrix:
+        variant: [cover, nocover]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: ローカルの Supabase を起動する
+        run: npm run db:start -- -x "$SUPABASE_EXCLUDE"
+      - name: Chromium と、動かすのに要る OS のパッケージを入れる
+        run: npx playwright install --with-deps chromium
+      # Playwright がアプリをローカルの DB 向けに本番ビルドしてから起動するので、ビルドが通るかもここで確かめる
+      - run: npm run test:e2e
+        env:
+          E2E_VARIANT: ${{ matrix.variant }}
+      # 失敗したときだけ、レポート・画面・操作の記録を残す (Actions の実行結果の Artifacts から落とせる)
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-${{ matrix.variant }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
