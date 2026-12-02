@@ -3,9 +3,9 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { SectionHeading } from "@/components/common/section-heading";
+import { ForYouFallback } from "@/components/home/for-you-fallback";
 import { ReleaseCalendar, ReleaseCalendarSkeleton } from "@/components/home/release-calendar";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { getRecentReleases, getRecommendationsForMe } from "@/features/series/queries";
 import { pickRandom } from "@/lib/random";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -14,15 +14,16 @@ import { variant } from "@/variants";
 // 版 (書影あり / なし) で変わる部品は variants/ にある
 const { RELEASE_COUNT, SeriesCollection, SeriesCollectionSkeleton } = variant;
 
-// あなたへのおすすめの件数
+// あなたへのおすすめの件数と、計算を待つあいだの枠
 const RECOMMEND_COUNT = 8;
+const recommendationsSkeleton = <SeriesCollectionSkeleton kind="recommend" count={RECOMMEND_COUNT} />;
 
 // ホーム (docs/ui-design.md §3.1)
 export default function HomePage() {
   return (
     <div className="flex flex-col gap-14">
-      {/* ログインしているかを確かめる間は、ログインの案内と同じ高さの枠を出す (未ログインの人が一番多いので) */}
-      <Suspense fallback={<Skeleton className="h-[78px]" />}>
+      {/* ログインの確認を待つあいだも、Cookie の有無で「おすすめの枠」か「ログインの案内」を先に出す */}
+      <Suspense fallback={<ForYouFallback member={<ForYouFrame>{recommendationsSkeleton}</ForYouFrame>} guest={<GuestPrompt />} />}>
         <ForYou />
       </Suspense>
 
@@ -53,31 +54,41 @@ async function Calendar() {
 }
 
 // 「あなたへのおすすめ」はログイン状態で中身が変わるので、Suspense で分けてリクエストごとに描く。
-// ログインの確認は速く、おすすめの計算は遅いので、見出しを先に出して作品の並びだけを後から差し込む
+// 見出しの枠は最初から出し (ForYouFallback)、作品の並びだけを後から差し込む
 async function ForYou() {
   const user = await getCurrentUser();
-  if (!user) {
-    return (
-      <div className="flex flex-wrap items-center gap-5 bg-muted px-5 py-4">
-        <div className="flex flex-[1_1_320px] flex-col gap-0.5">
-          <span className="text-base font-extrabold">あなたへのおすすめ</span>
-          <span className="text-[13px] text-muted-foreground">
-            ログインすると、お気に入り・読了した作品をもとにおすすめが表示されます。
-          </span>
-        </div>
-        <Button asChild>
-          <Link href="/auth">ログイン</Link>
-        </Button>
-      </div>
-    );
-  }
+  if (!user) return <GuestPrompt />;
+  return (
+    <ForYouFrame>
+      <Suspense fallback={recommendationsSkeleton}>
+        <Recommendations />
+      </Suspense>
+    </ForYouFrame>
+  );
+}
+
+function ForYouFrame({ children }: { children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-5">
       <SectionHeading title="あなたへのおすすめ" note="お気に入り・読了した作品から選んでいます" />
-      <Suspense fallback={<SeriesCollectionSkeleton kind="recommend" count={RECOMMEND_COUNT} />}>
-        <Recommendations />
-      </Suspense>
+      {children}
     </section>
+  );
+}
+
+function GuestPrompt() {
+  return (
+    <div className="flex flex-wrap items-center gap-5 bg-muted px-5 py-4">
+      <div className="flex flex-[1_1_320px] flex-col gap-0.5">
+        <span className="text-base font-extrabold">あなたへのおすすめ</span>
+        <span className="text-[13px] text-muted-foreground">
+          ログインすると、お気に入り・読了した作品をもとにおすすめが表示されます。
+        </span>
+      </div>
+      <Button asChild>
+        <Link href="/auth">ログイン</Link>
+      </Button>
+    </div>
   );
 }
 

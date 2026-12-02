@@ -4,6 +4,7 @@ import { Archivo, Noto_Sans_JP } from "next/font/google";
 import { SiteHeader } from "@/components/layout/site-header";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { SESSION_HINT_SCRIPT } from "@/lib/session-hint";
 
 import "./globals.css";
 
@@ -27,7 +28,12 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // next-themes が描画前に class="dark" を付けるので、そのずれの警告を抑える
+    // (描画前のスクリプトが付ける data-session も同じ)
     <html lang="ja" suppressHydrationWarning className={`${archivo.variable} ${notoSansJp.variable} h-full antialiased`}>
+      <head>
+        {/* ログイン中かどうかで変わる部分 (ホームのあなたへのおすすめ) を、サーバーの確認を待たずに最初の描画から出し分ける */}
+        <script dangerouslySetInnerHTML={{ __html: SESSION_HINT_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col">
         <ThemeProvider>
           <SiteHeader />

@@ -4,6 +4,9 @@
 
 /* next-themes が <html class="dark"> を付け外しする */
 @custom-variant dark (&:is(.dark *));
+/* ログインの Cookie があるとき / ないとき。layout.tsx の描画前のスクリプトが <html data-session> を付ける (src/lib/session-hint.ts) */
+@custom-variant session (&:is([data-session] *));
+@custom-variant guest (&:is(html:not([data-session]) *));
 
 /*
  * デザイントークン (docs/ui-design.md §1)。
