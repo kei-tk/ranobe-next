@@ -40,10 +40,16 @@
     ".next-build-cover/types/**/*.ts",
     ".next-build-cover/dev/types/**/*.ts",
     ".next-build-nocover/types/**/*.ts",
-    ".next-build-nocover/dev/types/**/*.ts"
+    ".next-build-nocover/dev/types/**/*.ts",
+    ".next-e2e-cover/types/**/*.ts",
+    ".next-e2e-cover/dev/types/**/*.ts",
+    ".next-e2e-nocover/types/**/*.ts",
+    ".next-e2e-nocover/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
-    ".next-nocover"
+    ".next-nocover",
+    "test-results",
+    "playwright-report"
   ]
 }

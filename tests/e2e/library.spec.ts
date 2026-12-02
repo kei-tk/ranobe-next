@@ -1,0 +1,81 @@
+import { expect, test } from "@playwright/test";
+
+import { SERIES } from "../support/seed";
+import { here, seriesLink } from "./support/page";
+import { createTestUser, deleteTestUsers, expectLoggedIn, logIn, newAccount } from "./support/users";
+
+// ログインして、お気に入りを記録する流れ
+
+test.afterEach(async () => {
+  await deleteTestUsers();
+});
+
+test("新規登録して、お気に入りに追加した作品がマイページとおすすめに出る", async ({ page }) => {
+  const account = newAccount("星読み");
+
+  await test.step("新規登録すると、ログインした状態でホームに戻る", async () => {
+    await page.goto("/auth");
+    await page.getByRole("tab", { name: "新規登録" }).click();
+    await page.getByLabel("表示名").fill(account.displayName);
+    await page.getByLabel("メールアドレス").fill(account.email);
+    await page.getByLabel("パスワード").fill(account.password);
+    await page.getByRole("button", { name: "登録する" }).click();
+    await expectLoggedIn(page, account);
+  });
+
+  await test.step("作品の詳細ページで、お気に入りに追加する", async () => {
+    await page.goto(`/series/${SERIES.starFall.id}`);
+    await page.getByRole("button", { name: "お気に入りに追加" }).click();
+    // 保存が終わるまでボタンは押せない。押せるようになったら保存済み
+    await expect(page.getByRole("button", { name: "お気に入り済み" })).toBeEnabled();
+  });
+
+  await test.step("マイページのお気に入りに出る", async () => {
+    await page.goto("/account");
+    await expect(page.getByRole("heading", { level: 1, name: "星読み さんのマイページ" })).toBeVisible();
+    await expect(seriesLink(page, SERIES.starFall.title)).toBeVisible();
+  });
+
+  await test.step("ホームのあなたへのおすすめに、理由を付けて出る", async () => {
+    await page.goto("/");
+    await expect(page.getByText(`『${SERIES.starFall.title}』と同じ著者`)).toBeVisible();
+  });
+});
+
+test("未ログインでお気に入りを押すと、ログインのあと作品のページに戻る", async ({ page }) => {
+  const user = await createTestUser();
+  const seriesPath = `/series/${SERIES.starFall.id}`;
+  await page.goto(seriesPath);
+
+  await test.step("ログイン画面に移る", async () => {
+    await page.getByRole("button", { name: "お気に入りに追加" }).click();
+    await expect.poll(() => here(page)).toBe(`/auth?next=${encodeURIComponent(seriesPath)}`);
+  });
+
+  await test.step("ログインすると、作品のページに戻る", async () => {
+    await logIn(page, user);
+    await expectLoggedIn(page, user);
+    await expect.poll(() => here(page)).toBe(seriesPath);
+  });
+});
+
+test("パスワードが違うと、ログインできずにエラーを出す", async ({ page }) => {
+  const user = await createTestUser();
+  await page.goto("/auth");
+
+  await logIn(page, { ...user, password: "wrong-password" });
+
+  // Next.js の画面の移動を伝える要素 (__next-route-announcer__) も alert なので、本文の中だけを見る
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("メールアドレスかパスワードが正しくありません");
+});
+
+test("ログアウトすると、ヘッダーがログインの案内に戻る", async ({ page }) => {
+  const user = await createTestUser();
+  await page.goto("/auth");
+  await logIn(page, user);
+  await expectLoggedIn(page, user);
+
+  await page.getByRole("button", { name: "ログアウト" }).click();
+
+  await expect(page.getByRole("banner").getByRole("link", { name: "ログイン" })).toBeVisible();
+});

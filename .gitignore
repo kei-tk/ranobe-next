@@ -12,10 +12,16 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
+/blob-report/
+/reports/
+/.stryker-tmp/
 
 # next.js
 /.next/
 /.next-nocover/
+/.next-e2e-*/
 /out/
 
 # production

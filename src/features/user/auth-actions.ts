@@ -18,10 +18,15 @@ const signUpInput = credentials.extend({
   displayName: z.string().trim().max(40, "表示名は40文字以内にしてください").optional(),
 });
 
-// ログイン後の戻り先。サイトの中のパスだけを許す (外部の URL や //example.com への移動を防ぐ)
+// ログイン後の戻り先。サイトの中のパスだけを許す (外部の URL への移動を防ぐ)。
+// ブラウザは "/\example.com" や途中のタブ・改行を含む "/\t/example.com" も "//example.com" と同じに読むので、
+// 文字列の先頭だけでなく、ブラウザと同じ規則で URL として解釈して、同じサイトのままかで確かめる
+const SAME_ORIGIN = "http://localhost";
 function safeNext(value: FormDataEntryValue | null): string {
   const next = typeof value === "string" ? value : "";
-  return next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  if (!next.startsWith("/")) return "/";
+  const url = new URL(next, SAME_ORIGIN);
+  return url.origin === SAME_ORIGIN ? `${url.pathname}${url.search}${url.hash}` : "/";
 }
 
 export async function signIn(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {

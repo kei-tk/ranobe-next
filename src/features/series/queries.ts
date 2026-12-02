@@ -5,6 +5,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 
+import { recommendReason, similarReason } from "./reasons";
 import type { CardWithReason, SeriesCard, SeriesDetail, Volume } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -87,14 +88,6 @@ async function cardsByIds(ids: string[], client = createPublicClient()): Promise
   return ids.map((id) => byId.get(id)).filter((c): c is SeriesCard => Boolean(c));
 }
 
-// 共通ジャンルを、作品数の少ない (珍しい) 順に並べる
-function rarestShared(a: string[], b: string[], counts: Map<string, number>, take: number) {
-  return a
-    .filter((t) => b.includes(t))
-    .sort((x, y) => (counts.get(x) ?? 0) - (counts.get(y) ?? 0))
-    .slice(0, take);
-}
-
 // 似ているシリーズの候補 (035 の similar_series をその場で計算)。似ている順に最大 pool 件で、共通点のラベルも付ける。
 // 表示する件数はここでは選ばない (候補だけをキャッシュし、どれを出すかは表示のたびにページ側で選ぶ)
 export async function getSimilarSeries(base: SeriesCard, pool = 30): Promise<CardWithReason[]> {
@@ -110,12 +103,7 @@ export async function getSimilarSeries(base: SeriesCard, pool = 30): Promise<Car
     getAllTagCounts(),
   ]);
   const genreCounts = new Map(tagCounts.filter((t) => t.category === "genre").map((t) => [t.tag, t.n]));
-  return cards.slice(0, pool).map((c) => {
-    const shared = rarestShared(c.genre_tags, base.genre_tags, genreCounts, 2);
-    const tags = shared.map((t) => `#${t}`).join(" ");
-    const sameAuthor = Boolean(c.author && c.author === base.author);
-    return { ...c, reason: sameAuthor ? ["同じ著者", tags].filter(Boolean).join(" · ") : tags };
-  });
+  return cards.slice(0, pool).map((c) => ({ ...c, reason: similarReason(c, base, genreCounts) }));
 }
 
 // ---------------------------------------------------------------------------
@@ -123,14 +111,19 @@ export async function getSimilarSeries(base: SeriesCard, pool = 30): Promise<Car
 // ---------------------------------------------------------------------------
 
 // あなたへのおすすめ (035 の recommend_for_me)。推薦理由は、元にした作品との関係から付ける
-export async function getRecommendationsForMe(limit = 8): Promise<CardWithReason[]> {
+// 計算が失敗したら null を返す。DB のキャッシュが冷えていると全作品のベクトルを読むのに時間がかかり、
+// 時間切れ (57014) になることがあるため。ページ全体を壊さず、おすすめの枠だけで知らせる
+export async function getRecommendationsForMe(limit = 8): Promise<CardWithReason[] | null> {
   const supabase = await createClient();
   const [{ data, error }, fav, read] = await Promise.all([
     supabase.rpc("recommend_for_me", { p_limit: limit }),
     supabase.from("favorite_series").select("series_id").order("created_at", { ascending: false }).limit(50),
     supabase.from("read_series").select("series_id").limit(50),
   ]);
-  if (error) throw error;
+  if (error) {
+    console.error("[おすすめ] recommend_for_me に失敗", error);
+    return null;
+  }
   const recIds = (data ?? []).map((r: { series_id: string }) => r.series_id);
   const sourceIds = [...new Set([...(fav.data ?? []), ...(read.data ?? [])].map((r) => r.series_id))];
   if (recIds.length === 0) return [];
@@ -141,26 +134,7 @@ export async function getRecommendationsForMe(limit = 8): Promise<CardWithReason
     getAllTagCounts(),
   ]);
   const counts = new Map(tagCounts.map((t) => [t.tag, t.n]));
-  const sourceTags = sources.flatMap((s) => [...s.genre_tags, ...s.sub_genre_tags]);
-  const sourceFreq = new Map<string, number>();
-  for (const t of sourceTags) sourceFreq.set(t, (sourceFreq.get(t) ?? 0) + 1);
-
-  return recs.map((c) => {
-    // 1. 同じ著者の作品が元にした作品にある
-    const sameAuthor = sources.find((s) => s.author && s.author === c.author);
-    if (sameAuthor) return { ...c, reason: `『${shorten(sameAuthor.series_title)}』と同じ著者` };
-    // 2. 元にした作品と共通するタグのうち、珍しいもの
-    const tags = [...c.genre_tags, ...c.sub_genre_tags];
-    const shared = tags.filter((t) => sourceFreq.has(t)).sort((a, b) => (counts.get(a) ?? 0) - (counts.get(b) ?? 0));
-    if (shared.length >= 2) return { ...c, reason: `${shared.slice(0, 2).map((t) => `#${t}`).join(" ")} がお気に入りに近い` };
-    // 3. 元にした作品に多いタグ (傾向)
-    const trend = tags.sort((a, b) => (sourceFreq.get(b) ?? 0) - (sourceFreq.get(a) ?? 0)).slice(0, 2);
-    return { ...c, reason: trend.length ? `${trend.map((t) => `#${t}`).join(" ")} の傾向から` : undefined };
-  });
-}
-
-function shorten(title: string, max = 12) {
-  return Array.from(title).length > max ? `${Array.from(title).slice(0, max).join("")}…` : title;
+  return recs.map((c) => ({ ...c, reason: recommendReason(c, sources, counts) }));
 }
 
 export { cardsByIds };
