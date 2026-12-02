@@ -1,4 +1,4 @@
-import { FIRST_ROW, SeriesGrid, SeriesRow } from "@/components/series/series-card";
+import { FIRST_ROW, SeriesGrid, SeriesGridSkeleton, SeriesRow, SeriesRowSkeleton } from "@/components/series/series-card";
 import type { CardWithReason } from "@/features/series/types";
 
 import type { CollectionKind } from "../types";
@@ -21,4 +21,10 @@ export function SeriesCollection({ cards, kind }: { cards: CardWithReason[]; kin
     return <SeriesRow cards={cards} variant={CARD_VARIANT[kind]} eagerCount={ABOVE_FOLD.has(kind) ? FIRST_ROW.row : 0} />;
   }
   return <SeriesGrid cards={cards} variant={CARD_VARIANT[kind]} />;
+}
+
+// 読み込み中の枠も、同じ欄なら同じ並べ方・同じ種類のカードにする
+export function SeriesCollectionSkeleton({ kind, count }: { kind: CollectionKind; count: number }) {
+  if (ROW.has(kind)) return <SeriesRowSkeleton count={count} variant={CARD_VARIANT[kind]} />;
+  return <SeriesGridSkeleton count={count} variant={CARD_VARIANT[kind]} />;
 }

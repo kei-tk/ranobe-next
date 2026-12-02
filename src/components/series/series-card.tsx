@@ -1,7 +1,9 @@
 import Link from "next/link";
 
 import { CoverImage } from "@/components/common/cover-image";
+import { Loading, SkeletonLine, lineWidth } from "@/components/common/loading";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
 import { tagLine, type CardWithReason } from "@/features/series/types";
 import { formatShortDate, formatVolumes } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -71,6 +73,18 @@ export function SeriesCardView({
 //   横スクロール: 幅を固定するので7枚目が途中まで見える → 7枚
 export const FIRST_ROW = { card: 6, cover: 9, row: 7 } as const;
 
+// 並べ方。読み込み中の枠も同じ値を使い、表示が入れ替わるときに位置がずれないようにする
+const ROW = "flex gap-x-5 pb-4";
+const ROW_ITEM = "w-[156px] shrink-0";
+function gridClass(variant: CardVariant) {
+  return cn(
+    "grid",
+    variant === "cover"
+      ? "grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-1.5"
+      : "grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-x-5 gap-y-8",
+  );
+}
+
 // 横スクロールの1行 (ホームのおすすめ・新作)。件数が多くても縦に伸びないようにする
 export function SeriesRow({
   cards,
@@ -83,9 +97,9 @@ export function SeriesRow({
 }) {
   return (
     <ScrollArea className="w-full">
-      <div className="flex gap-x-5 pb-4">
+      <div className={ROW}>
         {cards.map((c, i) => (
-          <div key={c.series_id} className="w-[156px] shrink-0">
+          <div key={c.series_id} className={ROW_ITEM}>
             <SeriesCardView card={c} variant={variant} eager={i < eagerCount} />
           </div>
         ))}
@@ -97,27 +111,71 @@ export function SeriesRow({
 
 // カードのグリッド (cardSize「標準」: 最小 156px、間隔 縦32 横20)。書影ビューは最小 124px、間隔 6
 // eagerCount: 先頭から何枚をすぐ読み込むか (画面の上にあるグリッドだけで指定する)
+// pendingCount: 続きを読み込んでいる間、末尾に足しておく読み込み中のカードの枚数 (さがすの「さらに見る」)
 export function SeriesGrid({
   cards,
   variant,
   eagerCount = 0,
+  pendingCount = 0,
 }: {
   cards: CardWithReason[];
   variant: CardVariant;
   eagerCount?: number;
+  pendingCount?: number;
 }) {
   return (
-    <div
-      className={cn(
-        "grid",
-        variant === "cover"
-          ? "grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-1.5"
-          : "grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-x-5 gap-y-8",
-      )}
-    >
+    <div className={gridClass(variant)}>
       {cards.map((c, i) => (
         <SeriesCardView key={c.series_id} card={c} variant={variant} eager={i < eagerCount} />
       ))}
+      {Array.from({ length: pendingCount }, (_, i) => (
+        <SeriesCardSkeleton key={`pending-${i}`} variant={variant} index={i} />
+      ))}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 読み込み中の枠 (docs/ui-design.md §2.4)。本物のカードと同じ大きさ・同じ行数にする
+// ---------------------------------------------------------------------------
+
+// カード1枚。文字の行の高さは SeriesCardView の文字の大きさ × 行の高さに合わせている
+export function SeriesCardSkeleton({ variant, index = 0 }: { variant: CardVariant; index?: number }) {
+  if (variant === "cover") return <Skeleton className="aspect-[3/4] w-full" />;
+  return (
+    <div className="flex min-w-0 flex-col gap-2.5">
+      <Skeleton className="aspect-[3/4] w-full" />
+      <div className="flex flex-col gap-[3px]">
+        {variant === "recommend" || variant === "similar" ? <SkeletonLine className="h-[15px]" width="w-2/3" /> : null}
+        {/* 作品名は2行まで。2行目は短くして、文字が途中で終わっているように見せる */}
+        <SkeletonLine className="h-[19px]" width={lineWidth(index)} />
+        <SkeletonLine className="h-[19px]" width="w-1/2" />
+        <SkeletonLine className="h-4" width="w-2/5" />
+        {variant === "release" || variant === "list" ? <SkeletonLine className="h-[17px]" width="w-4/5" /> : null}
+      </div>
+    </div>
+  );
+}
+
+// 横スクロールの1行の代わり。はみ出した分は隠す (読み込み中はスクロールさせない)
+export function SeriesRowSkeleton({ count, variant }: { count: number; variant: CardVariant }) {
+  return (
+    <Loading className={cn(ROW, "overflow-hidden")}>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className={ROW_ITEM}>
+          <SeriesCardSkeleton variant={variant} index={i} />
+        </div>
+      ))}
+    </Loading>
+  );
+}
+
+export function SeriesGridSkeleton({ count, variant }: { count: number; variant: CardVariant }) {
+  return (
+    <Loading className={gridClass(variant)}>
+      {Array.from({ length: count }, (_, i) => (
+        <SeriesCardSkeleton key={i} variant={variant} index={i} />
+      ))}
+    </Loading>
   );
 }

@@ -6,6 +6,7 @@ import { HeaderSearch } from "@/components/layout/header-search";
 import { HeaderUser } from "@/components/layout/header-user";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // sticky のヘッダー (docs/ui-design.md §2)。ログイン状態は Cookie を読むので Suspense で分け、
 // ほかの部分は先に描けるようにする
@@ -28,7 +29,7 @@ export function SiteHeader() {
         </div>
         <div className="ml-auto flex items-center gap-3">
           <ThemeToggle />
-          <Suspense fallback={<span className="block h-9 w-24" aria-hidden />}>
+          <Suspense fallback={<Skeleton aria-hidden className="h-9 w-24" />}>
             <HeaderUser />
           </Suspense>
         </div>

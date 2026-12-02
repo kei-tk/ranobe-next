@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { SkeletonLine, lineWidth } from "@/components/common/loading";
+import { Skeleton } from "@/components/ui/skeleton";
 import { LibraryActions } from "@/components/user/library-actions";
 import { searchHref } from "@/features/search/params";
 import type { SeriesCard, Volume } from "@/features/series/types";
@@ -74,4 +76,47 @@ export function Volumes({ count, children }: { count: number; children: React.Re
 // 巻表示: 「5」「5 1」(上下巻の番号付き) 「—」(巻数不明)
 export function volumeLabel(v: Pick<Volume, "volume_number" | "volume_number_sub">) {
   return v.volume_number != null ? `${v.volume_number}${v.volume_number_sub ? ` ${v.volume_number_sub}` : ""}` : "—";
+}
+
+// ---------------------------------------------------------------------------
+// 読み込み中の枠 (docs/ui-design.md §2.4)。どちらの版の作品詳細でも使う
+// ---------------------------------------------------------------------------
+
+// 「お気に入りに追加」「読み終わった」のボタン2つ (Button の高さ h-9 に合わせる)
+export function LibrarySkeleton() {
+  return (
+    <div aria-hidden className="flex flex-wrap gap-2">
+      <Skeleton className="h-9 w-[136px]" />
+      <Skeleton className="h-9 w-[112px]" />
+    </div>
+  );
+}
+
+// タグの表 (ジャンル / 雰囲気 / サブジャンル の3行)
+export function TagTableSkeleton() {
+  return (
+    <div aria-hidden className="flex flex-col border-t-2 border-border">
+      {[3, 2, 6].map((n, row) => (
+        <div key={row} className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-3 border-b border-line py-2.5">
+          <SkeletonLine className="h-4" width="w-14" />
+          <div className="flex flex-wrap gap-1.5">
+            {Array.from({ length: n }, (_, i) => (
+              <Skeleton key={i} className="h-[27px]" style={{ width: 44 + ((row * 3 + i) % 4) * 14 }} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// あらすじ (lines 行。最後の行は短く)
+export function SynopsisSkeleton({ lines, lineHeight }: { lines: number; lineHeight: string }) {
+  return (
+    <div aria-hidden className="flex max-w-[38em] flex-col">
+      {Array.from({ length: lines }, (_, i) => (
+        <SkeletonLine key={i} className={lineHeight} width={i === lines - 1 ? "w-2/5" : lineWidth(i)} />
+      ))}
+    </div>
+  );
 }

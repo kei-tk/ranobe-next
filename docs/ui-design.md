@@ -138,7 +138,7 @@ Radix を使う部品はクライアント部品になる。操作のある所�
 | ヘッダーのメニュー (スマホ)・テーマの選択 | `DropdownMenu` | 角丸・影を外し、枠 1px の `--border` にする |
 | ログイン画面・マイページのフォーム | `Form` (react-hook-form + zod) + `Input` + `Label` | zod のスキーマは API の入力検証と共通にする |
 | お気に入りの追加などの通知 | `Sonner` | 角丸・影を外し、枠 1px。テーマは `next-themes` に合わせる |
-| 読み込み中の表示 | `Skeleton` | 書影と同じ 3:4、面の色。角丸なし |
+| 読み込み中の表示 | `Skeleton` | 書影と同じ 3:4、面の色。角丸なし。動きを減らす設定の端末では点滅させない (`motion-safe:animate-pulse`)。作り方は §2.4 |
 | マイページのタブ (お気に入り / 読了 / プロフィール) | `Tabs` | 選択中のタブは下に 2px の `--brand` の線 |
 
 ### 2.1 作品カード (`SeriesCard`)
@@ -171,6 +171,28 @@ Radix を使う部品はクライアント部品になる。操作のある所�
 ### 2.3 (削除) 「AIで探す」ボタン
 
 2026-10-15 に自然言語検索をやめたので、作らない。検索欄は通常の検索 (入力に合わせた絞り込み) だけ。
+
+### 2.4 読み込み中の枠 (2026-11-23)
+
+`Suspense` の `fallback` には、空白ではなく**本物と同じ形の枠**を出す。表示が入れ替わるときに、位置がずれないようにするため。
+
+- 枠は本物の部品と同じファイルに `〇〇Skeleton` という名前で置く。並べ方のクラス (グリッドの列・間隔・枠線) は本物と同じ定数を使う。本物の形を変えたら、枠も一緒に直す
+- 文字の行は `SkeletonLine` (`components/common/loading.tsx`) で描く。行の高さは本物の「文字の大きさ × 行の高さ」と同じにして、帯だけを細くする
+- 見出しや表の見出しの行など、データによらず決まっている文字は、枠でも本物の文字を出す
+- 枠のまとまりは `Loading` で囲む。画面の読み上げには「読み込み中」とだけ伝え、帯は読ませない
+- 帯の長さは番号で少しずつ変える (`lineWidth`)。乱数を使うと、サーバーとブラウザで形が変わってしまう
+
+| 枠 | 置き場所 | 使う場所 |
+|---|---|---|
+| `SeriesCardSkeleton` / `SeriesRowSkeleton` / `SeriesGridSkeleton` | `series/series-card.tsx` | おすすめ・新作 (横1行)、似ているシリーズ、マイページ、さがす (書影 / リスト)、「さらに見る」の続き |
+| `SeriesListSkeleton` (あらすじ / カード / 表) | `series/series-list.tsx` | 書影なしの版の各一覧、新刊カレンダー、さがす (あらすじ / カード / 表) |
+| `SeriesCollectionSkeleton` | `variants/*/collection.tsx` | `SeriesCollection` と同じ欄・同じ並べ方 |
+| `DetailSkeleton`、`VolumeTableSkeleton` | `variants/*/detail.tsx`、`variants/*/volume-table.tsx` | 作品詳細 |
+| `LibrarySkeleton`、`TagTableSkeleton`、`SynopsisSkeleton` | `series/detail-parts.tsx` | 作品詳細 (両方の版) |
+| `FacetTableSkeleton` | `search/facet-table.tsx` | さがすを最初に開いたとき |
+| `ReleaseCalendarSkeleton` | `home/release-calendar.tsx` | ホーム |
+
+- ホームの「あなたへのおすすめ」は、ログインの確認 (速い) とおすすめの計算 (遅い) を分ける。確認の間は、ログインの案内と同じ高さの枠を出す。ログインしていれば見出しを先に出し、作品の並びだけを枠にする
 
 ---
 
@@ -344,8 +366,9 @@ lib/format/date.ts               # 10/10(土)・10.10・2026/10/10 の3形式。
 - 版で変わるのは見た目の部品だけ。データの取得・検索・ログイン・お気に入りは共通
 - 版で変わるコードは `src/variants/` に版ごとに分けて置く (2026-11-02)。`cover/` と `nocover/` は同じ名前のものを同じ形で持ち、どちらを使うかは `src/variants/index.ts` の1か所だけで決める
   - `collection.tsx`: `SeriesCollection` (ホーム・似ているシリーズ・マイページの並べ方)
-  - `home.tsx`: 新作・新刊の件数と読み込み中の枠、新刊カレンダーの書影の列
-  - `detail.tsx`: 作品詳細の本体 (`DetailLayout`)・余白・OGP の画像。`volume-table.tsx`: 巻一覧
+  - `collection.tsx` には、その読み込み中の枠 `SeriesCollectionSkeleton` も置く
+  - `home.tsx`: 新作・新刊の件数、新刊カレンダーの書影の列
+  - `detail.tsx`: 作品詳細の本体 (`DetailLayout`) とその読み込み中の枠 (`DetailSkeleton`)・余白・OGP の画像。`volume-table.tsx`: 巻一覧
   - `search.ts`: さがすの「表示」の選択肢と初期値。クライアント部品からも読むので、`features/search/params.ts` で別に選ぶ
   - 両方の版が使う部品は今までどおり `src/components/` (詳細ページの共通部品は `series/detail-parts.tsx`)。`ResultsView` (さがす) は URL の表示の種類で切り替わるので版の分岐は持たない
 - 版にない表示を URL で指定されたとき (例: 書影ありの版で `?view=table`) は、その版の初期値で表示する

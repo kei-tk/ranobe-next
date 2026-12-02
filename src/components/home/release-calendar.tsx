@@ -1,4 +1,4 @@
-import { SeriesList } from "@/components/series/series-list";
+import { SeriesList, SeriesListSkeleton } from "@/components/series/series-list";
 import type { SeriesCard } from "@/features/series/types";
 import { variant } from "@/variants";
 
@@ -6,11 +6,28 @@ import { variant } from "@/variants";
 export function ReleaseCalendar({ cards }: { cards: SeriesCard[] }) {
   return (
     <section className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-4 border-t-2 border-foreground pt-3.5">
-        <h2 className="m-0 text-[26px]">新刊カレンダー</h2>
-        <span className="text-xs text-muted-foreground">{cards.length}シリーズ</span>
-      </div>
+      <Heading note={`${cards.length}シリーズ`} />
       <SeriesList cards={cards} layout="table" lead="date" showCover={variant.CALENDAR_SHOWS_COVER} scroll />
+    </section>
+  );
+}
+
+function Heading({ note }: { note: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-4 border-t-2 border-foreground pt-3.5">
+      <h2 className="m-0 text-[26px]">新刊カレンダー</h2>
+      <span className="text-xs text-muted-foreground">{note}</span>
+    </div>
+  );
+}
+
+// 読み込み中の枠。本物は高さ 480px で止めて中だけをスクロールさせるので、行の数をそれに近い高さにする
+// (書影の列があると1行が高い)
+export function ReleaseCalendarSkeleton() {
+  return (
+    <section className="flex flex-col gap-5">
+      <Heading note={<span className="inline-block h-3 w-16 bg-muted align-middle motion-safe:animate-pulse" />} />
+      <SeriesListSkeleton layout="table" lead="date" showCover={variant.CALENDAR_SHOWS_COVER} count={variant.CALENDAR_SHOWS_COVER ? 5 : 7} />
     </section>
   );
 }

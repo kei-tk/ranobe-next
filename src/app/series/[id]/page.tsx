@@ -12,7 +12,15 @@ import { pickRandom } from "@/lib/random";
 import { variant } from "@/variants";
 
 // 版 (書影あり / なし) で変わる部品は variants/ にある
-const { DETAIL_PAGE_CLASS, DetailLayout, SIMILAR_HEADING_CLASS, SeriesCollection, ogImages } = variant;
+const {
+  DETAIL_PAGE_CLASS,
+  DetailLayout,
+  DetailSkeleton,
+  SIMILAR_HEADING_CLASS,
+  SeriesCollection,
+  SeriesCollectionSkeleton,
+  ogImages,
+} = variant;
 
 export async function generateMetadata({ params }: PageProps<"/series/[id]">): Promise<Metadata> {
   const detail = await getSeriesDetail((await params).id);
@@ -42,7 +50,7 @@ export default function SeriesPage({ params }: PageProps<"/series/[id]">) {
           検索結果に戻る
         </Link>
       </Button>
-      <Suspense fallback={<div className="h-96" aria-hidden />}>
+      <Suspense fallback={<DetailSkeleton />}>
         <SeriesBody params={params} />
       </Suspense>
     </div>
@@ -63,7 +71,7 @@ async function SeriesBody({ params }: { params: PageProps<"/series/[id]">["param
           <h2 className={SIMILAR_HEADING_CLASS}>似ているシリーズ</h2>
           <span className="text-xs text-muted-foreground">他の作品のおすすめ</span>
         </div>
-        <Suspense fallback={<div className="h-64" aria-hidden />}>
+        <Suspense fallback={<SeriesCollectionSkeleton kind="similar" count={SIMILAR.shown} />}>
           <Similar base={series} />
         </Suspense>
       </section>

@@ -1,7 +1,9 @@
 import Link from "next/link";
 
 import { CoverImage } from "@/components/common/cover-image";
+import { Loading, SkeletonLine, lineWidth } from "@/components/common/loading";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
 
 import { tagLine, type CardWithReason } from "@/features/series/types";
 import { formatDotDate, formatShortDate, formatVolumes } from "@/lib/format";
@@ -43,15 +45,26 @@ function metaLine(c: CardWithReason) {
     .join(" · ");
 }
 
+// 並べ方。読み込み中の枠 (このファイルの下) も同じ値を使い、表示が入れ替わるときに位置がずれないようにする
+const SYN_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] gap-x-8";
+const SYN_ITEM = "flex min-w-0 flex-col gap-1.5 border-t-2 border-border pt-[18px] pb-[22px]";
+const CARD_GRID = "grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] border-t border-l border-line";
+const CARD_CELL = "flex min-h-[212px] min-w-0 flex-col gap-2 border-r border-b border-line p-4";
+function tableGrid(showCover: boolean) {
+  return showCover
+    ? "grid grid-cols-[72px_52px_minmax(0,1fr)] gap-5 sm:grid-cols-[72px_52px_minmax(0,1fr)_140px_64px]"
+    : "grid grid-cols-[72px_minmax(0,1fr)] gap-5 sm:grid-cols-[72px_minmax(0,1fr)_140px_64px]";
+}
+
 // あらすじ型: 2列 (幅 440px 以上)。各作品の上に 2px の線
 function SynopsisList({ cards, highlight }: { cards: CardWithReason[]; highlight: string[] }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] gap-x-8">
+    <div className={SYN_GRID}>
       {cards.map((c) => (
         <Link
           key={c.series_id}
           href={`/series/${c.series_id}`}
-          className="group flex min-w-0 flex-col gap-1.5 border-t-2 border-border pt-[18px] pb-[22px] text-foreground no-underline"
+          className={cn(SYN_ITEM, "group text-foreground no-underline")}
         >
           {c.reason ? <span className="text-[11px] font-bold text-accent-text">{c.reason}</span> : null}
           <span className="text-[19px] leading-[1.4] font-extrabold text-pretty group-hover:text-accent-text">
@@ -82,12 +95,12 @@ function SynopsisList({ cards, highlight }: { cards: CardWithReason[]; highlight
 // 文字カード型: マス目 (最小 220px)。罫線は上と左を外枠に、各マスは右と下
 function TextCardGrid({ cards }: { cards: CardWithReason[] }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] border-t border-l border-line">
+    <div className={CARD_GRID}>
       {cards.map((c) => (
         <Link
           key={c.series_id}
           href={`/series/${c.series_id}`}
-          className="flex min-h-[212px] min-w-0 flex-col gap-2 border-r border-b border-line p-4 text-foreground no-underline hover:bg-muted"
+          className={cn(CARD_CELL, "text-foreground no-underline hover:bg-muted")}
         >
           <span className="flex items-start justify-between gap-3">
             <span className="flex min-w-0 flex-col gap-0.5">
@@ -125,9 +138,7 @@ function SeriesTable({
   showCover: boolean;
   scroll: boolean;
 }) {
-  const grid = showCover
-    ? "grid grid-cols-[72px_52px_minmax(0,1fr)] gap-5 sm:grid-cols-[72px_52px_minmax(0,1fr)_140px_64px]"
-    : "grid grid-cols-[72px_minmax(0,1fr)] gap-5 sm:grid-cols-[72px_minmax(0,1fr)_140px_64px]";
+  const grid = tableGrid(showCover);
   const rows = (
     <ol className="m-0 list-none p-0">
       {cards.map((c, i) => (
@@ -161,15 +172,109 @@ function SeriesTable({
   );
   return (
     <div className="flex flex-col">
-      <div className={`${grid} border-b border-border py-2 text-[11px] tracking-[.06em] text-muted-foreground`} aria-hidden>
-        <span>{lead === "rank" ? "No." : "最新刊"}</span>
-        {showCover ? <span>書影</span> : null}
-        <span>タイトル / 著者</span>
-        <span className="hidden sm:block">レーベル</span>
-        <span className="hidden sm:block">巻数</span>
-      </div>
+      <TableHeader lead={lead} showCover={showCover} />
       {/* 高さを決めるのは中の Viewport なので、そちらに上限を付ける */}
-      {scroll ? <ScrollArea className="[&>[data-slot=scroll-area-viewport]]:max-h-[480px]">{rows}</ScrollArea> : rows}
+      {scroll ? <ScrollArea className={TABLE_SCROLL}>{rows}</ScrollArea> : rows}
     </div>
+  );
+}
+
+const TABLE_SCROLL = "[&>[data-slot=scroll-area-viewport]]:max-h-[480px]";
+
+function TableHeader({ lead, showCover }: { lead: "date" | "rank"; showCover: boolean }) {
+  return (
+    <div
+      className={cn(tableGrid(showCover), "border-b border-border py-2 text-[11px] tracking-[.06em] text-muted-foreground")}
+      aria-hidden
+    >
+      <span>{lead === "rank" ? "No." : "最新刊"}</span>
+      {showCover ? <span>書影</span> : null}
+      <span>タイトル / 著者</span>
+      <span className="hidden sm:block">レーベル</span>
+      <span className="hidden sm:block">巻数</span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 読み込み中の枠 (docs/ui-design.md §2.4)。3つの型それぞれ、本物と同じ枠線・余白・行の高さにする
+// ---------------------------------------------------------------------------
+
+export function SeriesListSkeleton({
+  layout,
+  count,
+  lead = "date",
+  showCover = false,
+}: {
+  layout: ListLayout;
+  count: number;
+  lead?: "date" | "rank";
+  showCover?: boolean;
+}) {
+  const items = Array.from({ length: count }, (_, i) => i);
+
+  if (layout === "card") {
+    return (
+      <Loading className={CARD_GRID}>
+        {items.map((i) => (
+          <div key={i} className={CARD_CELL}>
+            <div className="flex items-start justify-between gap-3">
+              <SkeletonLine className="h-[15px] flex-1" width="w-1/2" />
+              <Skeleton className="h-8 w-9" />
+            </div>
+            <SkeletonLine className="h-[25px]" width={lineWidth(i)} />
+            <SkeletonLine className="h-[25px]" width="w-1/2" />
+            <SkeletonLine className="h-4" width="w-2/5" />
+            <div className="mt-auto flex justify-between gap-2 border-t border-line pt-2.5">
+              <SkeletonLine className="h-[15px] flex-1" width="w-3/5" />
+              <SkeletonLine className="h-[15px] w-12" />
+            </div>
+          </div>
+        ))}
+      </Loading>
+    );
+  }
+
+  if (layout === "table") {
+    const grid = tableGrid(showCover);
+    return (
+      <Loading className="flex flex-col">
+        <TableHeader lead={lead} showCover={showCover} />
+        {items.map((i) => (
+          <div key={i} className={cn(grid, "items-center border-b border-line py-3")}>
+            <SkeletonLine className="h-7" width="w-4/5" />
+            {showCover ? <Skeleton className="aspect-[3/4] w-full" /> : null}
+            <div className="flex min-w-0 flex-col gap-[3px]">
+              <SkeletonLine className="h-[21px]" width={lineWidth(i)} />
+              <SkeletonLine className="h-4" width="w-1/2" />
+            </div>
+            <SkeletonLine className="hidden h-5 sm:flex" width="w-3/4" />
+            <SkeletonLine className="hidden h-5 sm:flex" width="w-2/3" />
+          </div>
+        ))}
+      </Loading>
+    );
+  }
+
+  return (
+    <Loading className={SYN_GRID}>
+      {items.map((i) => (
+        <div key={i} className={SYN_ITEM}>
+          <SkeletonLine className="h-[27px]" width={lineWidth(i)} />
+          <SkeletonLine className="h-4" width="w-3/5" />
+          {/* あらすじは3行まで */}
+          <div className="flex flex-col">
+            <SkeletonLine className="h-[25px]" />
+            <SkeletonLine className="h-[25px]" />
+            <SkeletonLine className="h-[25px]" width="w-2/3" />
+          </div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {[48, 36, 56, 40].map((w) => (
+              <Skeleton key={w} className="h-5" style={{ width: w }} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </Loading>
   );
 }

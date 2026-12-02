@@ -2,19 +2,20 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
+import { Loading, SkeletonLine } from "@/components/common/loading";
 import { SectionHeading } from "@/components/common/section-heading";
 import { cardsByIds } from "@/features/series/queries";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { variant } from "@/variants";
 
-const { SeriesCollection } = variant;
+const { SeriesCollection, SeriesCollectionSkeleton } = variant;
 
 export const metadata: Metadata = { title: "マイページ" };
 
 // マイページ (ログイン必須)。プロフィールの編集は次の段階で足す
 export default function AccountPage() {
   return (
-    <Suspense fallback={<div className="h-32" aria-hidden />}>
+    <Suspense fallback={<AccountSkeleton />}>
       <Account />
     </Suspense>
   );
@@ -59,5 +60,23 @@ async function Account() {
         )}
       </section>
     </div>
+  );
+}
+
+// 読み込み中の枠。見出しは本物と同じ文字を出し、件数と作品の並びだけを帯にする
+function AccountSkeleton() {
+  return (
+    <Loading className="flex flex-col gap-12">
+      <div className="flex flex-col gap-1">
+        <SkeletonLine className="h-4" width="w-48" />
+        <SkeletonLine className="h-11" width="w-80 max-w-full" />
+      </div>
+      {["お気に入り", "読了"].map((title) => (
+        <section key={title} className="flex flex-col gap-5">
+          <SectionHeading title={title} />
+          <SeriesCollectionSkeleton kind="library" count={6} />
+        </section>
+      ))}
+    </Loading>
   );
 }

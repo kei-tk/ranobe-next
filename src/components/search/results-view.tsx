@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 
 import { FIRST_ROW, SeriesGrid } from "@/components/series/series-card";
-import { SeriesList } from "@/components/series/series-list";
+import { SeriesList, SeriesListSkeleton } from "@/components/series/series-list";
 import { Button } from "@/components/ui/button";
 import { toQueryString, type SearchState } from "@/features/search/params";
 import type { SeriesCard } from "@/features/series/types";
@@ -48,13 +48,18 @@ export function ResultsView({
           cards={cards}
           variant={state.view}
           eagerCount={state.view === "cover" ? FIRST_ROW.cover : FIRST_ROW.card}
+          // 続きを読み込んでいる間は、届く分の場所に読み込み中のカードを1行ぶん足しておく
+          pendingCount={pending ? (state.view === "cover" ? FIRST_ROW.cover : FIRST_ROW.card) : 0}
         />
       ) : (
-        <SeriesList
-          cards={cards}
-          layout={state.view}
-          highlight={[...state.genres, ...state.atmospheres, ...state.subGenres]}
-        />
+        <>
+          <SeriesList
+            cards={cards}
+            layout={state.view}
+            highlight={[...state.genres, ...state.atmospheres, ...state.subGenres]}
+          />
+          {pending ? <SeriesListSkeleton layout={state.view} count={state.view === "syn" ? 2 : 4} /> : null}
+        </>
       )}
       {cards.length < total ? (
         <div className="flex items-center gap-3">
