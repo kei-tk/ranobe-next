@@ -22,7 +22,8 @@
   --popover-foreground: #201e1d;
   --muted: #eae9e9;
   --muted-foreground: #605d5d;
-  --subtle-foreground: #7d7979;
+  /* デザインの neutral-600 (#7d7979) は 3.85:1 で小さな文字の基準 4.5:1 に届かないので、背景・カードの面の両方で 4.5:1 を超える値に暗くした */
+  --subtle-foreground: #6b6767;
 
   /* 文字を載せる朱色の面 (4.74:1 になるよう 600 を使う。§7-12 案 B) */
   --primary: #dd2b0f;

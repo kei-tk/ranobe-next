@@ -106,12 +106,12 @@ function ChipList({
             </span>
           );
         }
+        // 選んでいることは見えない文字で読み上げる (リンクに aria-pressed は付けられない)
         return (
           <Link
             key={tag}
             href={searchHref(toggleTag(state, category, tag))}
             scroll={false}
-            aria-pressed={on}
             className={cn(
               base,
               on
@@ -120,7 +120,9 @@ function ChipList({
             )}
           >
             {tag}
-            {showCount ? <span className="text-[11px] opacity-75">{n}</span> : null}
+            {/* 選んでいるチップの赤地では、薄くすると文字の濃さの差が足りなくなる (白のままで 4.7:1) */}
+            {showCount ? <span className={cn("text-[11px]", !on && "opacity-75")}>{n}</span> : null}
+            {on ? <span className="sr-only">選択中</span> : null}
           </Link>
         );
       })}

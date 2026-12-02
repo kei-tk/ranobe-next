@@ -47,3 +47,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# storybook
+/storybook-static/
+debug-storybook.log
+# 見た目の比較の差分の画像 (失敗したときに残る)
+/.vitest/
+# 見た目の比較の基準は CI と同じ Linux で撮ったものだけを入れる (Mac・Windows で撮ったものは手元の確認用)
+/tests/visual/screenshots/*-darwin.png
+/tests/visual/screenshots/*-win32.png
