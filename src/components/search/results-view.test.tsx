@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -56,6 +56,7 @@ const FAILED = "読み込めませんでした。もう一度お試しくださ�
 
 // 並んでいる作品 (各作品は詳細ページへのリンク)
 const shownIds = () => screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+// 読み込みの結果は、クリックが終わったあとに描かれることがあるので、waitFor か findBy で待ってから確かめる
 const moreButton = () => screen.getByRole("button", { name: /さらに見る|読み込み中/ });
 
 describe("ResultsView", () => {
@@ -101,7 +102,7 @@ describe("ResultsView", () => {
 
     await userEvent.click(moreButton());
 
-    expect(shownIds()).toEqual(["/series/1", "/series/2", "/series/3", "/series/4"]);
+    await waitFor(() => expect(shownIds()).toEqual(["/series/1", "/series/2", "/series/3", "/series/4"]));
   });
 
   it("全件そろったら「さらに見る」を消す", async () => {
@@ -110,7 +111,7 @@ describe("ResultsView", () => {
 
     await userEvent.click(moreButton());
 
-    expect(screen.queryByRole("button")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
   });
 
   it("読み込んでいる間は、ボタンを押せない", async () => {
@@ -153,7 +154,7 @@ describe("ResultsView", () => {
 
     await userEvent.click(moreButton());
 
-    expect(screen.getByText(FAILED)).toBeInTheDocument();
+    expect(await screen.findByText(FAILED)).toBeInTheDocument();
   });
 
   it("取得に失敗しても、もう一度押せる", async () => {
@@ -162,17 +163,18 @@ describe("ResultsView", () => {
 
     await userEvent.click(moreButton());
 
-    expect(moreButton()).toBeEnabled();
+    await waitFor(() => expect(moreButton()).toBeEnabled());
   });
 
   it("失敗のあと、もう一度押して取れたら、失敗の知らせを消す", async () => {
     const fetch = stubFetch([], false);
     render(<ResultsView state={STATE} initial={[card("1")]} total={3} />);
     await userEvent.click(moreButton());
+    await waitFor(() => expect(moreButton()).toBeEnabled());
     fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ cards: [card("2")] }) } as Response);
 
     await userEvent.click(moreButton());
 
-    expect(screen.queryByText(FAILED)).toBeNull();
+    await waitFor(() => expect(screen.queryByText(FAILED)).toBeNull());
   });
 });

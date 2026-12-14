@@ -1,10 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { SERIES } from "../support/seed";
 import { here, seriesLink } from "./support/page";
 import { createTestUser, deleteTestUsers, expectLoggedIn, logIn, newAccount } from "./support/users";
 
 // ログインして、お気に入りを記録する流れ
+
+// マイページの「お気に入り」「読了」の枠
+const accountSection = (page: Page, title: string) =>
+  page.locator("section").filter({ has: page.getByRole("heading", { name: title }) });
 
 test.afterEach(async () => {
   await deleteTestUsers();
@@ -39,6 +43,25 @@ test("新規登録して、お気に入りに追加した作品がマイペー�
   await test.step("ホームのあなたへのおすすめに、理由を付けて出る", async () => {
     await page.goto("/");
     await expect(page.getByText(`『${SERIES.starFall.title}』と同じ著者`)).toBeVisible();
+  });
+});
+
+test("「読み終わった」を押した作品が、マイページの読了に出る", async ({ page }) => {
+  const user = await createTestUser();
+  await page.goto("/auth");
+  await logIn(page, user);
+  await expectLoggedIn(page, user);
+
+  await test.step("作品の詳細ページで「読み終わった」を押す", async () => {
+    await page.goto(`/series/${SERIES.starFall.id}`);
+    await page.getByRole("button", { name: "読み終わった" }).click();
+    await expect(page.getByRole("button", { name: "読了済み" })).toBeEnabled();
+  });
+
+  await test.step("マイページの読了にだけ出る", async () => {
+    await page.goto("/account");
+    await expect(seriesLink(accountSection(page, "読了"), SERIES.starFall.title)).toBeVisible();
+    await expect(accountSection(page, "お気に入り")).toContainText("0作品");
   });
 });
 

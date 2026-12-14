@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { cardsByIds, getRecentReleases, getSeriesDetail, getSimilarSeries } from "@/features/series/queries";
 
 import { SERIES, titles, VISIBLE_BY_NEWEST } from "../support/seed";
+import { selectWith } from "./support/sql";
 
 // 似ている作品の基準にするカード
 async function cardOf(id: string) {
@@ -51,6 +52,29 @@ describe("新刊 (getRecentReleases → recent_releases)", () => {
     const releases = await getRecentReleases();
 
     expect(titles(releases)).toEqual(VISIBLE_BY_NEWEST);
+  });
+
+  // 今日から 10 日前までに 1 作品ずつ (11 作品) と、最後の 1 作品を足して、新刊の題名を取る
+  function releasesWith({ lastDaysAgo }: { lastDaysAgo: number }) {
+    return selectWith(
+      `INSERT INTO openbd_test_series (series_title, normalized_title, author, latest_published_date)
+       SELECT n || '日前の新刊', n || '日前の新刊', '新刊 著者', (now() AT TIME ZONE 'Asia/Tokyo')::date - n
+         FROM unnest(array_append(ARRAY(SELECT generate_series(0, 10)), ${lastDaysAgo})) AS n`,
+      "SELECT series_title FROM recent_releases()",
+    );
+  }
+  const within10Days = Array.from({ length: 11 }, (_, n) => `${n}日前の新刊`);
+
+  it("30 日以内の新刊が 12 件あれば、それだけを新しい順に返す", () => {
+    const releases = releasesWith({ lastDaysAgo: 30 });
+
+    expect(releases).toEqual([...within10Days, "30日前の新刊"]);
+  });
+
+  it("30 日以内の新刊が 11 件なら、それより古い作品も新しい順に続ける", () => {
+    const releases = releasesWith({ lastDaysAgo: 31 });
+
+    expect(releases).toEqual([...within10Days, "31日前の新刊", ...VISIBLE_BY_NEWEST]);
   });
 });
 

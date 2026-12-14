@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { SectionHeading } from "@/components/common/section-heading";
 import { ForYouFallback } from "@/components/home/for-you-fallback";
+import { RecommendationList } from "@/components/home/recommendation-list";
 import { ReleaseCalendar, ReleaseCalendarSkeleton } from "@/components/home/release-calendar";
 import { Button } from "@/components/ui/button";
 import { getRecentReleases, getRecommendationsForMe } from "@/features/series/queries";
@@ -93,20 +94,5 @@ function GuestPrompt() {
 }
 
 async function Recommendations() {
-  const recs = await getRecommendationsForMe(RECOMMEND_COUNT);
-  if (recs === null) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        おすすめを読み込めませんでした。少し待ってから再読み込みしてください。
-      </p>
-    );
-  }
-  if (!recs.length) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        作品の詳細ページで「お気に入りに追加」「読み終わった」を押すと、ここにおすすめが表示されます。
-      </p>
-    );
-  }
-  return <SeriesCollection cards={recs} kind="recommend" />;
+  return <RecommendationList cards={await getRecommendationsForMe(RECOMMEND_COUNT)} />;
 }
