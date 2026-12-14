@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { expect, userEvent } from "storybook/test";
+import { expect } from "storybook/test";
 
 import { parseSearchState, searchHref } from "@/features/search/params";
 import { ALL_TAGS, COUNTS_FOR_MAGIC } from "@/test/story-data";
@@ -39,6 +39,17 @@ export const WithSelection: Story = {
   },
 };
 
+export const Press: Story = {
+  name: "タグを押す (応答を待たずに選択中)",
+  play: async ({ canvas, userEvent }) => {
+    // Storybook の偽のルーターは画面を移さないので、押したあとの見た目は応答を待たずに出したもの
+    await userEvent.click(canvas.getByRole("link", { name: "恋愛 760" }));
+
+    await expect(canvas.getByRole("link", { name: "恋愛 760 選択中" })).toBeVisible();
+    await expect(canvas.getByText("1件選択")).toBeVisible();
+  },
+};
+
 export const ZeroCount: Story = {
   name: "0件のタグ (押せない)",
   args: { state: parseSearchState({ q: "魔法" }), counts: COUNTS_FOR_MAGIC },
@@ -59,18 +70,23 @@ export const Counting: Story = {
   },
 };
 
-// jsdom では CSS が効かないので確かめられない「閉じているあいだは見えない」を、本物のブラウザで確かめる
-export const ShowAll: Story = {
-  name: "サブジャンルをすべて表示",
+// 本物のサブジャンルは 900 近くある。ここでは 120 個にして、枠の中だけが縦にスクロールすることを確かめる
+const MANY_SUB_GENRES = Array.from({ length: 120 }, (_, i) => ({ category: "sub_genre", tag: `サブジャンル${i + 1}`, n: 500 - i }));
+
+// jsdom では CSS が効かないので確かめられない「高さが決まっていて、中だけがスクロールする」を、本物のブラウザで確かめる
+export const ManySubGenres: Story = {
+  name: "サブジャンルが多い (枠の中を縦にスクロール)",
+  args: { counts: null, allTags: [...ALL_TAGS.filter((t) => t.category !== "sub_genre"), ...MANY_SUB_GENRES] },
   play: async ({ canvas }) => {
-    // 32個のうち件数の少ない2個は「すべて表示」の中にしまってある
-    const hidden = canvas.getByRole("link", { name: "喫茶店 28", hidden: true });
-    await expect(hidden).not.toBeVisible();
+    const box = canvas.getByRole("region", { name: "サブジャンルのタグ一覧" });
+    // 枠の高さは 220px までで、入りきらない分は枠の中に隠れる
+    await expect(box.clientHeight).toBeLessThanOrEqual(220);
+    await expect(box.scrollHeight).toBeGreaterThan(box.clientHeight);
 
-    await userEvent.click(canvas.getByText("すべて表示 (ほか2件)"));
-
-    await expect(hidden).toBeVisible();
-    await expect(canvas.getByText("閉じる")).toBeVisible();
+    // キーボードでもスクロールできるよう、枠そのものにフォーカスが当たる
+    // (矢印キーでのスクロールはブラウザの動きで、userEvent の合成のキー入力では起きないので確かめない)
+    box.focus();
+    await expect(box).toHaveFocus();
   },
 };
 

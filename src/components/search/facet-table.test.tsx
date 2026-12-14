@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseSearchState } from "@/features/search/params";
 import type { FacetCount } from "@/features/search/queries";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 import { FacetTable, facetChips } from "./facet-table";
 
@@ -20,9 +23,7 @@ const many = (category: string, n: number): FacetCount[] =>
 
 describe("facetChips", () => {
   it("そのカテゴリのタグだけを、件数の多い順に並べる", () => {
-    const { visible } = facetChips("genre", ALL, null, []);
-
-    expect(visible).toEqual([
+    expect(facetChips("genre", ALL, null, [])).toEqual([
       { tag: "ファンタジー", n: 30 },
       { tag: "SF", n: 20 },
       { tag: "恋愛", n: 10 },
@@ -35,9 +36,7 @@ describe("facetChips", () => {
     [["SF"], ["SF", "ファンタジー", "恋愛"]],
     [["恋愛", "SF"], ["SF", "恋愛", "ファンタジー"]],
   ])("選んだタグ %o は件数によらず先頭に出す", (selected, expected) => {
-    const { visible } = facetChips("genre", ALL, null, selected);
-
-    expect(visible.map((c) => c.tag)).toEqual(expected);
+    expect(facetChips("genre", ALL, null, selected).map((c) => c.tag)).toEqual(expected);
   });
 
   it("件数を数え終わったら、その件数で並べる (数えられていないタグは 0 件)", () => {
@@ -46,29 +45,15 @@ describe("facetChips", () => {
       ["genre:ファンタジー", 1],
     ]);
 
-    const { visible } = facetChips("genre", ALL, countOf, []);
-
-    expect(visible).toEqual([
+    expect(facetChips("genre", ALL, countOf, [])).toEqual([
       { tag: "恋愛", n: 50 },
       { tag: "ファンタジー", n: 1 },
       { tag: "SF", n: 0 },
     ]);
   });
 
-  // 境界値: サブジャンルは30個までを最初から出し、31個目から「すべて表示」の中に入れる
-  it.each([
-    [30, 30, 0],
-    [31, 30, 1],
-  ])("サブジャンルが%i個なら、最初に%i個・「すべて表示」に%i個", (total, shown, hidden) => {
-    const { visible, rest } = facetChips("sub_genre", many("sub_genre", total), null, []);
-
-    expect([visible.length, rest.length]).toEqual([shown, hidden]);
-  });
-
-  it("ジャンルは数が多くてもすべて最初から出す", () => {
-    const { rest } = facetChips("genre", many("genre", 50), null, []);
-
-    expect(rest).toEqual([]);
+  it("数が多くても途中で切らず、すべてのタグを返す", () => {
+    expect(facetChips("sub_genre", many("sub_genre", 900), null, [])).toHaveLength(900);
   });
 });
 
@@ -126,20 +111,89 @@ describe("FacetTable", () => {
     expect(screen.getByRole("link", { name: "ファンタジー" })).toBeInTheDocument();
   });
 
-  it("最初に出す数を超えたタグは「すべて表示」の中にしまう", () => {
-    render(<FacetTable state={NONE} counts={null} allTags={many("sub_genre", 32)} />);
+  // 枠の高さとスクロールは CSS なので、本物のブラウザで確かめる (facet-table.stories.tsx)
+  it("サブジャンルは、件数の最も少ないタグまですべて、スクロールする枠の中に出す", () => {
+    render(<FacetTable state={NONE} counts={null} allTags={[...ALL, ...many("sub_genre", 100)]} />);
 
-    expect(screen.getByText("すべて表示 (ほか2件)")).toBeInTheDocument();
+    const box = screen.getByRole("region", { name: "サブジャンルのタグ一覧" });
+
+    expect(within(box).getByRole("link", { name: "sub_genre99" })).toBeInTheDocument();
   });
 
-  // 「すべて表示」の中も、最初に出すチップと同じく件数の有無を切り替える
-  // (sub_genre31 は 32個のうち件数が最も少なく、しまわれる側に入る)
-  it.each([
-    ["数え終わったら件数を出す", many("sub_genre", 32), "sub_genre3169"],
-    ["数えている途中は数字を出さない", null, "sub_genre31"],
-  ])("「すべて表示」の中のチップも、%s", (_, counts, name) => {
-    render(<FacetTable state={NONE} counts={counts} allTags={many("sub_genre", 32)} />);
+  it("ジャンルと雰囲気のチップは、スクロールする枠に入れない", () => {
+    render(<FacetTable state={NONE} counts={null} allTags={ALL} />);
 
-    expect(screen.getByRole("link", { name })).toBeInTheDocument();
+    const box = screen.getByRole("region", { name: "サブジャンルのタグ一覧" });
+
+    expect(within(box).queryByRole("link", { name: "ファンタジー" })).toBeNull();
+  });
+});
+
+// 押したタグは、サーバーの応答 (次の条件での描き直し) を待たずに選んだ見た目にする
+describe("FacetTable のチップを押したとき", () => {
+  const ROMANCE = parseSearchState({ genre: "恋愛" });
+  const ROMANCE_SF = parseSearchState({ genre: "恋愛,SF" });
+
+  beforeEach(() => {
+    push.mockClear();
+  });
+
+  it("選んでいないチップは、応答を待たずに選択中になり、そのタグを足した検索へ移る", () => {
+    render(<FacetTable state={ROMANCE} counts={null} allTags={ALL} />);
+
+    fireEvent.click(screen.getByRole("link", { name: "SF" }));
+
+    expect(screen.getByRole("link", { name: /^SF\s*選択中$/ })).toBeInTheDocument();
+    expect(screen.getByText("2件選択")).toBeInTheDocument();
+    expect(push).toHaveBeenCalledWith(`/search?${new URLSearchParams({ genre: "恋愛,SF" })}`, { scroll: false });
+  });
+
+  it("選んでいるチップは、応答を待たずに外れた見た目になる", () => {
+    render(<FacetTable state={ROMANCE} counts={null} allTags={ALL} />);
+
+    fireEvent.click(screen.getByRole("link", { name: /^恋愛\s*選択中$/ }));
+
+    expect(screen.getByRole("link", { name: "恋愛" })).toBeInTheDocument();
+    expect(push).toHaveBeenCalledWith("/search", { scroll: false });
+  });
+
+  it("応答を待っているあいだに続けて押すと、前に押したタグも残した検索へ移る", () => {
+    render(<FacetTable state={ROMANCE} counts={null} allTags={ALL} />);
+
+    fireEvent.click(screen.getByRole("link", { name: "SF" }));
+    fireEvent.click(screen.getByRole("link", { name: "ファンタジー" }));
+
+    expect(push).toHaveBeenLastCalledWith(`/search?${new URLSearchParams({ genre: "恋愛,SF,ファンタジー" })}`, { scroll: false });
+  });
+
+  // 戻ったときに、押したときの見た目が残っていると、URL と違うタグが選ばれて見える
+  it("移ったあとにブラウザで元の条件に戻ると、押したタグは選ばれていない", () => {
+    const { rerender } = render(<FacetTable state={ROMANCE} counts={null} allTags={ALL} />);
+    fireEvent.click(screen.getByRole("link", { name: "SF" }));
+
+    rerender(<FacetTable state={ROMANCE_SF} counts={null} allTags={ALL} />);
+    rerender(<FacetTable state={ROMANCE} counts={null} allTags={ALL} />);
+
+    expect(screen.getByRole("link", { name: "SF" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Ctrl", { ctrlKey: true }],
+    ["Command (Mac)", { metaKey: true }],
+    ["Shift", { shiftKey: true }],
+  ])("%s を押しながらのクリックは、新しいタブなどで開けるようブラウザに任せる", (_, modifier) => {
+    render(<FacetTable state={ROMANCE} counts={null} allTags={ALL} />);
+    // jsdom は画面の移動ができないので、ブラウザに任されたか (止められていないか) だけを見てから止める
+    let prevented: boolean | undefined;
+    const record = (e: Event) => {
+      prevented = e.defaultPrevented;
+      e.preventDefault();
+    };
+    window.addEventListener("click", record);
+
+    fireEvent.click(screen.getByRole("link", { name: "SF" }), modifier);
+    window.removeEventListener("click", record);
+
+    expect([prevented, push.mock.calls.length]).toEqual([false, 0]);
   });
 });

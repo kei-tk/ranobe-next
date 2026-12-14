@@ -1,4 +1,7 @@
-import Link from "next/link";
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type MouseEvent } from "react";
 
 import { Loading } from "@/components/common/loading";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,27 +17,35 @@ import type { FacetCount } from "@/features/search/queries";
 import { cn } from "@/lib/utils";
 
 const LABELS: Record<Category, string> = { genre: "ジャンル", atmosphere: "雰囲気", sub_genre: "サブジャンル" };
-// サブジャンルは 900 近くあるので、最初は件数の多い順に 30 個だけ出し、残りは「すべて表示」で開く
-const VISIBLE: Record<Category, number> = { genre: 99, atmosphere: 99, sub_genre: 30 };
+// サブジャンルは 900 近くあるので、高さを決めた枠に入れて縦にスクロールさせる (ページが縦に伸びすぎないように)。
+// 5 段と半分が見える高さにして、6 段目が途中で切れることで続きがあると分かるようにする (チップ 31px + 間 6px)
+const SCROLL_BOX = "max-h-[200px] overflow-y-auto overscroll-contain";
 
 // 1つのカテゴリのチップの並び。選んだもの → 件数の多い順 (サブジャンルは件数の差が大きいので、多い順に並べないと探せない)。
-// countOf が null (件数を数えている途中) なら、条件なしの件数で並べる。最初に出す数を超えた分は rest に入れる
+// countOf が null (件数を数えている途中) なら、条件なしの件数で並べる
 export function facetChips(
   category: Category,
   allTags: FacetCount[],
   countOf: Map<string, number> | null,
   selected: string[],
-): { visible: { tag: string; n: number }[]; rest: { tag: string; n: number }[] } {
-  const tags = allTags
+): { tag: string; n: number }[] {
+  return allTags
     .filter((t) => t.category === category)
     .map((t) => ({ tag: t.tag, n: countOf ? (countOf.get(`${category}:${t.tag}`) ?? 0) : t.n }))
     .sort((a, b) => Number(selected.includes(b.tag)) - Number(selected.includes(a.tag)) || b.n - a.n);
-  return { visible: tags.slice(0, VISIBLE[category]), rest: tags.slice(VISIBLE[category]) };
+}
+
+// 新しいタブで開くなど、ブラウザに任せるクリック
+function opensElsewhere(e: MouseEvent) {
+  return e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
 }
 
 // 絞り込みの表 (docs/ui-design.md §3.2)。チップの件数は「入力した語だけで絞った集合」で数えたもの。
 // 一覧に出すタグの種類は、条件なしのときに存在するタグ (allTags) で決める (0件のチップも薄く出すため)
 // counts が null のときは件数を数えている途中。条件なしの件数の順に並べ、数字は出さない
+//
+// 900 近いチップをサーバーで描くと、リンク先とクラス名がチップごとに送られ、タグを押すたびに 1MB を超えた。
+// そこで、サーバーからはタグの名前と件数だけを受け取り、チップはブラウザで組み立てる
 export function FacetTable({
   state,
   counts,
@@ -44,13 +55,31 @@ export function FacetTable({
   counts: FacetCount[] | null;
   allTags: FacetCount[];
 }) {
+  const router = useRouter();
+  // 押したタグは、サーバーの応答を待たずに選んだ見た目にする。どの条件の画面で押したか (from) も覚えておく
+  const [pressed, setPressed] = useState<{ from: string; next: SearchState } | null>(null);
+  const current = searchHref(state);
+  // 画面が別の条件に変わったら (移動が終わった・ブラウザで戻ったなど)、押したときの見た目は捨てる。
+  // 残すと、「戻る」で元の条件に戻ったときに、押したタグが選ばれたままに見えてしまう
+  if (pressed && pressed.from !== current) setPressed(null);
+  const shown = pressed?.from === current ? pressed.next : state;
   const countOf = counts ? new Map(counts.map((c) => [`${c.category}:${c.tag}`, c.n])) : null;
+
+  function press(e: MouseEvent, next: SearchState) {
+    if (opensElsewhere(e)) return;
+    e.preventDefault();
+    setPressed({ from: current, next });
+    router.push(searchHref(next), { scroll: false });
+  }
 
   return (
     <div className="flex flex-col border-t-2 border-foreground">
       {(Object.keys(LABELS) as Category[]).map((category) => {
-        const selected = state[CATEGORY_KEYS[category]];
-        const { visible, rest } = facetChips(category, allTags, countOf, selected);
+        const selected = shown[CATEGORY_KEYS[category]];
+        const tags = facetChips(category, allTags, countOf, selected);
+        const chips = (
+          <ChipList state={shown} category={category} tags={tags} selected={selected} showCount={countOf !== null} onPress={press} />
+        );
 
         return (
           <div key={category} className="grid grid-cols-[110px_minmax(0,1fr)] items-start gap-4 border-b border-line py-3 max-sm:grid-cols-1 max-sm:gap-2">
@@ -58,20 +87,19 @@ export function FacetTable({
               {LABELS[category]}
               {selected.length ? <span className="text-[11px] text-accent-text">{selected.length}件選択</span> : null}
             </div>
-            <div className="flex flex-col gap-2">
-              <ChipList state={state} category={category} tags={visible} selected={selected} showCount={countOf !== null} />
-              {rest.length ? (
-                <details className="group">
-                  <summary className="w-fit cursor-pointer list-none text-[13px] font-extrabold text-accent-text hover:underline">
-                    <span className="group-open:hidden">すべて表示 (ほか{rest.length}件)</span>
-                    <span className="hidden group-open:inline">閉じる</span>
-                  </summary>
-                  <div className="pt-2">
-                    <ChipList state={state} category={category} tags={rest} selected={selected} showCount={countOf !== null} />
-                  </div>
-                </details>
-              ) : null}
-            </div>
+            {category === "sub_genre" ? (
+              // キーボードだけでもスクロールできるよう、枠そのものにもフォーカスできるようにする (Safari は自動では当てない)
+              <div
+                role="region"
+                aria-label="サブジャンルのタグ一覧"
+                tabIndex={0}
+                className={cn(SCROLL_BOX, "focus-visible:outline-2 focus-visible:outline-ring")}
+              >
+                {chips}
+              </div>
+            ) : (
+              chips
+            )}
           </div>
         );
       })}
@@ -85,12 +113,14 @@ function ChipList({
   tags,
   selected,
   showCount,
+  onPress,
 }: {
   state: SearchState;
   category: Category;
   tags: { tag: string; n: number }[];
   selected: string[];
   showCount: boolean;
+  onPress: (e: MouseEvent, next: SearchState) => void;
 }) {
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -106,12 +136,15 @@ function ChipList({
             </span>
           );
         }
-        // 選んでいることは見えない文字で読み上げる (リンクに aria-pressed は付けられない)
+        // 選んでいることは見えない文字で読み上げる (リンクに aria-pressed は付けられない)。
+        // next/link にしないのは、900 近いチップのそれぞれに先読みの監視が付いて重くなるため。
+        // 移る先は同じ「さがす」の画面で、先読みで取れる外枠はもう手元にあるので、先読みしなくても遅くならない
+        const next = toggleTag(state, category, tag);
         return (
-          <Link
+          <a
             key={tag}
-            href={searchHref(toggleTag(state, category, tag))}
-            scroll={false}
+            href={searchHref(next)}
+            onClick={(e) => onPress(e, next)}
             className={cn(
               base,
               on
@@ -123,7 +156,7 @@ function ChipList({
             {/* 選んでいるチップの赤地では、薄くすると文字の濃さの差が足りなくなる (白のままで 4.7:1) */}
             {showCount ? <span className={cn("text-[11px]", !on && "opacity-75")}>{n}</span> : null}
             {on ? <span className="sr-only">選択中</span> : null}
-          </Link>
+          </a>
         );
       })}
     </div>
@@ -132,7 +165,7 @@ function ChipList({
 
 // 読み込み中の枠 (docs/ui-design.md §2.4)。分類の名前は本物と同じ文字を出し、チップだけを帯にする。
 // チップの高さは 13px の文字 + 上下の余白 5px + 枠 1px
-const SKELETON_CHIPS: Record<Category, number> = { genre: 14, atmosphere: 12, sub_genre: 24 };
+const SKELETON_CHIPS: Record<Category, number> = { genre: 14, atmosphere: 12, sub_genre: 60 };
 export function FacetTableSkeleton() {
   return (
     <Loading className="flex flex-col border-t-2 border-foreground">
@@ -142,10 +175,12 @@ export function FacetTableSkeleton() {
           className="grid grid-cols-[110px_minmax(0,1fr)] items-start gap-4 border-b border-line py-3 max-sm:grid-cols-1 max-sm:gap-2"
         >
           <div className="pt-[5px] text-[13px] font-extrabold">{LABELS[category]}</div>
-          <div className="flex flex-wrap gap-1.5">
-            {Array.from({ length: SKELETON_CHIPS[category] }, (_, i) => (
-              <Skeleton key={i} className="h-[31px]" style={{ width: 52 + ((i * 7) % 5) * 12 }} />
-            ))}
+          <div className={category === "sub_genre" ? cn(SCROLL_BOX, "overflow-y-hidden") : undefined}>
+            <div className="flex flex-wrap gap-1.5">
+              {Array.from({ length: SKELETON_CHIPS[category] }, (_, i) => (
+                <Skeleton key={i} className="h-[31px]" style={{ width: 52 + ((i * 7) % 5) * 12 }} />
+              ))}
+            </div>
           </div>
         </div>
       ))}
