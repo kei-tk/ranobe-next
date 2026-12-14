@@ -28,7 +28,13 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // 主要ブラウザのエンジン 3 つで同じテストを流す (Chrome と Edge は Chromium、Safari は WebKit)。
+  // 1 つだけ流すときは npm run test:e2e -- --project=firefox
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+  ],
   webServer: {
     command: `npm run build && npm run start -- -p ${PORT}`,
     url: `http://127.0.0.1:${PORT}`,

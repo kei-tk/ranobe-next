@@ -1,4 +1,4 @@
-# CI: push と PR のたびに、lint・型チェック・単体テスト・Storybook のテスト・結合テスト・E2E テスト (書影あり/なし) を流す。
+# CI: push と PR のたびに、lint・型チェック・単体テスト・Storybook のテスト・結合テスト・E2E テスト (書影あり/なし × Chromium・Firefox・WebKit) を流す。
 # 結合テストと E2E は、ランナーの Docker で立てたローカルの Supabase (supabase/ のマイグレーションと架空の作品データ) を使う。
 # 本番の Supabase には繋がないので、GitHub Secrets は要らない
 name: CI
@@ -115,9 +115,10 @@ jobs:
       - run: npm ci
       - name: ローカルの Supabase を起動する
         run: npm run db:start -- -x "$SUPABASE_EXCLUDE"
-      - name: Chromium と、動かすのに要る OS のパッケージを入れる
-        run: npx playwright install --with-deps chromium
-      # Playwright がアプリをローカルの DB 向けに本番ビルドしてから起動するので、ビルドが通るかもここで確かめる
+      - name: Chromium・Firefox・WebKit と、動かすのに要る OS のパッケージを入れる
+        run: npx playwright install --with-deps chromium firefox webkit
+      # Playwright がアプリをローカルの DB 向けに本番ビルドしてから起動するので、ビルドが通るかもここで確かめる。
+      # ビルドは 1 回で、3 つのブラウザが同じアプリに対して流れる
       - run: npm run test:e2e
         env:
           E2E_VARIANT: ${{ matrix.variant }}
