@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { announceSearch } from "@/components/search/search-navigation";
 import { Input } from "@/components/ui/input";
 
 const DEBOUNCE_MS = 300;
@@ -36,8 +37,13 @@ export function HeaderSearch() {
     else next.delete("q");
     next.delete("offset");
     const url = `/search${next.size ? `?${next}` : ""}`;
-    if (pathname.startsWith("/search")) router.replace(url, { scroll: false });
-    else router.push(url);
+    if (pathname.startsWith("/search")) {
+      // 結果が届くまでの間、さがすの画面に前の語の結果を残さず、読み込み中にしてもらう
+      announceSearch(url);
+      router.replace(url, { scroll: false });
+    } else {
+      router.push(url);
+    }
   }
 
   return (

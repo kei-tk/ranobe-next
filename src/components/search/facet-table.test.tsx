@@ -1,14 +1,25 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { parseSearchState } from "@/features/search/params";
+import { parseSearchState, type SearchState } from "@/features/search/params";
 import type { FacetCount } from "@/features/search/queries";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 import { FacetTable, facetChips } from "./facet-table";
+import { SearchNavigation } from "./search-navigation";
+
+// 画面と同じく、今の条件は SearchNavigation から渡す
+function Table({ state, ...props }: { state: SearchState } & ComponentProps<typeof FacetTable>) {
+  return (
+    <SearchNavigation state={state}>
+      <FacetTable {...props} />
+    </SearchNavigation>
+  );
+}
 
 // 条件なしのときの件数
 const ALL: FacetCount[] = [
@@ -67,38 +78,38 @@ describe("FacetTable", () => {
   ];
 
   it.each(["ジャンル", "雰囲気", "サブジャンル"])("分類の見出し「%s」を出す", (label) => {
-    render(<FacetTable state={NONE} counts={null} allTags={ALL} />);
+    render(<Table state={NONE} counts={null} allTags={ALL} />);
 
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
   it("選んでいるタグの数を、分類の見出しに出す", () => {
-    render(<FacetTable state={parseSearchState({ genre: "恋愛,SF" })} counts={null} allTags={ALL} />);
+    render(<Table state={parseSearchState({ genre: "恋愛,SF" })} counts={null} allTags={ALL} />);
 
     expect(screen.getByText("2件選択")).toBeInTheDocument();
   });
 
   it("選んでいないチップは、そのタグを足した検索へのリンクにする", () => {
-    render(<FacetTable state={parseSearchState({ genre: "恋愛" })} counts={null} allTags={ALL} />);
+    render(<Table state={parseSearchState({ genre: "恋愛" })} counts={null} allTags={ALL} />);
 
     expect(screen.getByRole("link", { name: "SF" })).toHaveAttribute("href", `/search?${new URLSearchParams({ genre: "恋愛,SF" })}`);
   });
 
   it("選んでいるチップは「選択中」と読み上げ、押すとそのタグを外す", () => {
-    render(<FacetTable state={parseSearchState({ genre: "恋愛" })} counts={null} allTags={ALL} />);
+    render(<Table state={parseSearchState({ genre: "恋愛" })} counts={null} allTags={ALL} />);
 
     // jsdom は CSS を当てないので、本物のブラウザと違い名前の間に空白が入らない
     expect(screen.getByRole("link", { name: /^恋愛\s*選択中$/ })).toHaveAttribute("href", "/search");
   });
 
   it("件数を数え終わったら、チップに件数を出す", () => {
-    render(<FacetTable state={NONE} counts={COUNTED} allTags={ALL} />);
+    render(<Table state={NONE} counts={COUNTED} allTags={ALL} />);
 
     expect(screen.getByRole("link", { name: "ファンタジー7" })).toBeInTheDocument();
   });
 
   it("件数が 0 のチップはリンクにせず、押せない印を付けて出す", () => {
-    render(<FacetTable state={NONE} counts={COUNTED} allTags={ALL} />);
+    render(<Table state={NONE} counts={COUNTED} allTags={ALL} />);
 
     const chip = screen.getByText(/^SF\d*$/);
 
@@ -106,14 +117,14 @@ describe("FacetTable", () => {
   });
 
   it("件数を数えている途中は、チップに数字を出さない", () => {
-    render(<FacetTable state={NONE} counts={null} allTags={ALL} />);
+    render(<Table state={NONE} counts={null} allTags={ALL} />);
 
     expect(screen.getByRole("link", { name: "ファンタジー" })).toBeInTheDocument();
   });
 
   // 枠の高さとスクロールは CSS なので、本物のブラウザで確かめる (facet-table.stories.tsx)
   it("サブジャンルは、件数の最も少ないタグまですべて、スクロールする枠の中に出す", () => {
-    render(<FacetTable state={NONE} counts={null} allTags={[...ALL, ...many("sub_genre", 100)]} />);
+    render(<Table state={NONE} counts={null} allTags={[...ALL, ...many("sub_genre", 100)]} />);
 
     const box = screen.getByRole("region", { name: "サブジャンルのタグ一覧" });
 
@@ -121,7 +132,7 @@ describe("FacetTable", () => {
   });
 
   it("ジャンルと雰囲気のチップは、スクロールする枠に入れない", () => {
-    render(<FacetTable state={NONE} counts={null} allTags={ALL} />);
+    render(<Table state={NONE} counts={null} allTags={ALL} />);
 
     const box = screen.getByRole("region", { name: "サブジャンルのタグ一覧" });
 
@@ -139,7 +150,7 @@ describe("FacetTable のチップを押したとき", () => {
   });
 
   it("選んでいないチップは、応答を待たずに選択中になり、そのタグを足した検索へ移る", () => {
-    render(<FacetTable state={ROMANCE} counts={null} allTags={ALL} />);
+    render(<Table state={ROMANCE} counts={null} allTags={ALL} />);
 
     fireEvent.click(screen.getByRole("link", { name: "SF" }));
 
@@ -149,7 +160,7 @@ describe("FacetTable のチップを押したとき", () => {
   });
 
   it("選んでいるチップは、応答を待たずに外れた見た目になる", () => {
-    render(<FacetTable state={ROMANCE} counts={null} allTags={ALL} />);
+    render(<Table state={ROMANCE} counts={null} allTags={ALL} />);
 
     fireEvent.click(screen.getByRole("link", { name: /^恋愛\s*選択中$/ }));
 
@@ -158,7 +169,7 @@ describe("FacetTable のチップを押したとき", () => {
   });
 
   it("応答を待っているあいだに続けて押すと、前に押したタグも残した検索へ移る", () => {
-    render(<FacetTable state={ROMANCE} counts={null} allTags={ALL} />);
+    render(<Table state={ROMANCE} counts={null} allTags={ALL} />);
 
     fireEvent.click(screen.getByRole("link", { name: "SF" }));
     fireEvent.click(screen.getByRole("link", { name: "ファンタジー" }));
@@ -168,11 +179,11 @@ describe("FacetTable のチップを押したとき", () => {
 
   // 戻ったときに、押したときの見た目が残っていると、URL と違うタグが選ばれて見える
   it("移ったあとにブラウザで元の条件に戻ると、押したタグは選ばれていない", () => {
-    const { rerender } = render(<FacetTable state={ROMANCE} counts={null} allTags={ALL} />);
+    const { rerender } = render(<Table state={ROMANCE} counts={null} allTags={ALL} />);
     fireEvent.click(screen.getByRole("link", { name: "SF" }));
 
-    rerender(<FacetTable state={ROMANCE_SF} counts={null} allTags={ALL} />);
-    rerender(<FacetTable state={ROMANCE} counts={null} allTags={ALL} />);
+    rerender(<Table state={ROMANCE_SF} counts={null} allTags={ALL} />);
+    rerender(<Table state={ROMANCE} counts={null} allTags={ALL} />);
 
     expect(screen.getByRole("link", { name: "SF" })).toBeInTheDocument();
   });
@@ -182,7 +193,7 @@ describe("FacetTable のチップを押したとき", () => {
     ["Command (Mac)", { metaKey: true }],
     ["Shift", { shiftKey: true }],
   ])("%s を押しながらのクリックは、新しいタブなどで開けるようブラウザに任せる", (_, modifier) => {
-    render(<FacetTable state={ROMANCE} counts={null} allTags={ALL} />);
+    render(<Table state={ROMANCE} counts={null} allTags={ALL} />);
     // jsdom は画面の移動ができないので、ブラウザに任されたか (止められていないか) だけを見てから止める
     let prevented: boolean | undefined;
     const record = (e: Event) => {

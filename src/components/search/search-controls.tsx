@@ -1,31 +1,47 @@
+"use client";
+
 import { X } from "lucide-react";
-import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { VIEW_OPTIONS, searchHref, selectedTags, toggleTag, type SearchState } from "@/features/search/params";
+import { VIEW_OPTIONS, parseSearchState, selectedTags, toggleTag, type SearchState } from "@/features/search/params";
 import { cn } from "@/lib/utils";
+
+import { SearchLink, useSearchNavigation } from "./search-navigation";
+
+// さがすの見出し・条件の切り替え・選んだタグ。条件は SearchNavigation から受け取り、押した先の条件をすぐに映す
+
+function titleOf(s: SearchState) {
+  if (s.q) return `「${s.q}」の検索結果`;
+  if (s.author) return `${s.author} の作品`;
+  if (selectedTags(s).length) return "タグで絞り込み";
+  return "すべてのシリーズ";
+}
+
+export function SearchTitle() {
+  const { state } = useSearchNavigation();
+  return <h1 className="m-0 text-[34px]">{titleOf(state)}</h1>;
+}
 
 // 2〜3択の切り替え (Segmented)。URL を書き換えるリンクにしているので、JavaScript が無くても動く
 function Segmented<T extends string>({
   label,
   value,
   options,
-  href,
+  next,
 }: {
   label: string;
   value: T;
   options: { value: T; label: string }[];
-  href: (v: T) => string;
+  next: (v: T) => SearchState;
 }) {
   return (
     <div className="flex items-center gap-2.5">
       <span className="text-xs text-muted-foreground">{label}</span>
       <div role="group" aria-label={label} className="inline-flex border border-border">
         {options.map((o, i) => (
-          <Link
+          <SearchLink
             key={o.value}
-            href={href(o.value)}
-            scroll={false}
+            next={next(o.value)}
             aria-current={o.value === value ? "true" : undefined}
             className={cn(
               "px-3 py-[7px] text-[13px] no-underline transition-colors",
@@ -34,14 +50,15 @@ function Segmented<T extends string>({
             )}
           >
             {o.label}
-          </Link>
+          </SearchLink>
         ))}
       </div>
     </div>
   );
 }
 
-export function SearchControls({ state }: { state: SearchState }) {
+export function SearchControls() {
+  const { state } = useSearchNavigation();
   const hasFilter = Boolean(state.q || state.author || selectedTags(state).length);
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b-2 border-border py-3">
@@ -52,7 +69,7 @@ export function SearchControls({ state }: { state: SearchState }) {
           { value: "and", label: "すべて含む（AND）" },
           { value: "or", label: "いずれか（OR）" },
         ]}
-        href={(mode) => searchHref({ ...state, mode })}
+        next={(mode) => ({ ...state, mode })}
       />
       <Segmented
         label="並び順"
@@ -62,19 +79,17 @@ export function SearchControls({ state }: { state: SearchState }) {
           { value: "popularity", label: "人気順" },
           { value: "title", label: "タイトル順" },
         ]}
-        href={(sort) => searchHref({ ...state, sort })}
+        next={(sort) => ({ ...state, sort })}
       />
       <Segmented
         label="表示"
         value={state.view}
         options={VIEW_OPTIONS}
-        href={(view) => searchHref({ ...state, view })}
+        next={(view) => ({ ...state, view })}
       />
       {hasFilter ? (
         <Button asChild variant="ghost" className="ml-auto px-1">
-          <Link href={searchHref({ view: state.view })} scroll={false}>
-            条件をリセット
-          </Link>
+          <SearchLink next={parseSearchState({ view: state.view })}>条件をリセット</SearchLink>
         </Button>
       ) : null}
     </div>
@@ -82,34 +97,33 @@ export function SearchControls({ state }: { state: SearchState }) {
 }
 
 // 「すべて含む：〇〇 ×」(選んだタグを外せる)
-export function SelectedTags({ state }: { state: SearchState }) {
+export function SelectedTags() {
+  const { state } = useSearchNavigation();
   const tags = selectedTags(state);
   if (!tags.length && !state.author) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {state.author ? (
-        <Link
-          href={searchHref({ ...state, author: "" })}
-          scroll={false}
+        <SearchLink
+          next={{ ...state, author: "" }}
           className="inline-flex items-center gap-1.5 bg-accent-tint py-1 pr-2 pl-2.5 text-xs text-accent-tint-foreground no-underline hover:bg-[color-mix(in_srgb,var(--brand)_18%,transparent)]"
         >
           著者: {state.author}
           <X className="size-3" aria-label="外す" />
-        </Link>
+        </SearchLink>
       ) : null}
       {tags.length ? (
         <span className="text-xs text-muted-foreground">{state.mode === "and" ? "すべて含む：" : "いずれかを含む："}</span>
       ) : null}
       {tags.map(({ category, tag }) => (
-        <Link
+        <SearchLink
           key={`${category}:${tag}`}
-          href={searchHref(toggleTag(state, category, tag))}
-          scroll={false}
+          next={toggleTag(state, category, tag)}
           className="inline-flex items-center gap-1.5 bg-accent-tint py-1 pr-2 pl-2.5 text-xs text-accent-tint-foreground no-underline hover:bg-[color-mix(in_srgb,var(--brand)_18%,transparent)]"
         >
           {tag}
           <X className="size-3" aria-label="外す" />
-        </Link>
+        </SearchLink>
       ))}
     </div>
   );

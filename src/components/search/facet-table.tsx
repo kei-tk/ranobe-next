@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, type MouseEvent } from "react";
+import type { MouseEvent } from "react";
 
 import { Loading } from "@/components/common/loading";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,6 +14,8 @@ import {
 } from "@/features/search/params";
 import type { FacetCount } from "@/features/search/queries";
 import { cn } from "@/lib/utils";
+
+import { useSearchNavigation } from "./search-navigation";
 
 const LABELS: Record<Category, string> = { genre: "ジャンル", atmosphere: "雰囲気", sub_genre: "サブジャンル" };
 // サブジャンルは 900 近くあるので、高さを決めた枠に入れて縦にスクロールさせる (ページが縦に伸びすぎないように)。
@@ -35,50 +36,24 @@ export function facetChips(
     .sort((a, b) => Number(selected.includes(b.tag)) - Number(selected.includes(a.tag)) || b.n - a.n);
 }
 
-// 新しいタブで開くなど、ブラウザに任せるクリック
-function opensElsewhere(e: MouseEvent) {
-  return e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
-}
-
 // 絞り込みの表 (docs/ui-design.md §3.2)。チップの件数は「入力した語だけで絞った集合」で数えたもの。
 // 一覧に出すタグの種類は、条件なしのときに存在するタグ (allTags) で決める (0件のチップも薄く出すため)
 // counts が null のときは件数を数えている途中。条件なしの件数の順に並べ、数字は出さない
 //
 // 900 近いチップをサーバーで描くと、リンク先とクラス名がチップごとに送られ、タグを押すたびに 1MB を超えた。
-// そこで、サーバーからはタグの名前と件数だけを受け取り、チップはブラウザで組み立てる
-export function FacetTable({
-  state,
-  counts,
-  allTags,
-}: {
-  state: SearchState;
-  counts: FacetCount[] | null;
-  allTags: FacetCount[];
-}) {
-  const router = useRouter();
-  // 押したタグは、サーバーの応答を待たずに選んだ見た目にする。どの条件の画面で押したか (from) も覚えておく
-  const [pressed, setPressed] = useState<{ from: string; next: SearchState } | null>(null);
-  const current = searchHref(state);
-  // 画面が別の条件に変わったら (移動が終わった・ブラウザで戻ったなど)、押したときの見た目は捨てる。
-  // 残すと、「戻る」で元の条件に戻ったときに、押したタグが選ばれたままに見えてしまう
-  if (pressed && pressed.from !== current) setPressed(null);
-  const shown = pressed?.from === current ? pressed.next : state;
+// そこで、サーバーからはタグの名前と件数だけを受け取り、チップはブラウザで組み立てる。
+// 条件は SearchNavigation から受け取る (押したタグは、サーバーの応答を待たずに選んだ見た目になる)
+export function FacetTable({ counts, allTags }: { counts: FacetCount[] | null; allTags: FacetCount[] }) {
+  const { state, go } = useSearchNavigation();
   const countOf = counts ? new Map(counts.map((c) => [`${c.category}:${c.tag}`, c.n])) : null;
-
-  function press(e: MouseEvent, next: SearchState) {
-    if (opensElsewhere(e)) return;
-    e.preventDefault();
-    setPressed({ from: current, next });
-    router.push(searchHref(next), { scroll: false });
-  }
 
   return (
     <div className="flex flex-col border-t-2 border-foreground">
       {(Object.keys(LABELS) as Category[]).map((category) => {
-        const selected = shown[CATEGORY_KEYS[category]];
+        const selected = state[CATEGORY_KEYS[category]];
         const tags = facetChips(category, allTags, countOf, selected);
         const chips = (
-          <ChipList state={shown} category={category} tags={tags} selected={selected} showCount={countOf !== null} onPress={press} />
+          <ChipList state={state} category={category} tags={tags} selected={selected} showCount={countOf !== null} onPress={go} />
         );
 
         return (

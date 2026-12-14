@@ -1,17 +1,29 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect } from "storybook/test";
 
-import { parseSearchState, searchHref } from "@/features/search/params";
+import { SeriesGrid } from "@/components/series/series-card";
+import { parseSearchState, searchHref, type SearchState } from "@/features/search/params";
+import { CARDS } from "@/test/story-data";
 
 import { SearchControls, SelectedTags } from "./search-controls";
+import { PendingResults, SearchNavigation } from "./search-navigation";
+
+// 画面と同じく、今の条件は SearchNavigation から渡す
+function ControlsOn({ state }: { state: SearchState }) {
+  return (
+    <SearchNavigation state={state}>
+      <SearchControls />
+    </SearchNavigation>
+  );
+}
 
 // さがすの、AND / OR・並び順・表示の切り替えと、選んだタグの一覧
 const meta = {
   title: "さがす/条件の切り替え",
-  component: SearchControls,
+  component: ControlsOn,
   args: { state: parseSearchState({}) },
   decorators: [(Story) => <div className="w-[1000px]">{Story()}</div>],
-} satisfies Meta<typeof SearchControls>;
+} satisfies Meta<typeof ControlsOn>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -47,7 +59,11 @@ export const WithFilters: Story = {
 
 export const Selected: Story = {
   name: "選んだタグ",
-  render: (args) => <SelectedTags {...args} />,
+  render: ({ state }) => (
+    <SearchNavigation state={state}>
+      <SelectedTags />
+    </SearchNavigation>
+  ),
   args: { state: parseSearchState({ author: "青木 空", genre: "恋愛,ファンタジー", sub: "学園" }) },
   play: async ({ canvas, args }) => {
     await expect(canvas.getByText("すべて含む：")).toBeVisible();
@@ -60,5 +76,31 @@ export const Selected: Story = {
       "href",
       searchHref({ ...args.state, author: "" }),
     );
+  },
+};
+
+// Storybook の偽のルーターは画面を移さないので、押したあとの見た目は、次の画面が届く前に出すものそのもの
+export const Changing: Story = {
+  name: "条件を変えた直後 (結果は読み込み中)",
+  render: ({ state }) => (
+    <SearchNavigation state={state}>
+      <div className="flex flex-col gap-6">
+        <SearchControls />
+        <PendingResults>
+          <SeriesGrid cards={CARDS} variant="cover" />
+        </PendingResults>
+      </div>
+    </SearchNavigation>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    // 書影のカードは、題名をマウスを乗せたときだけ見せるので、あるかどうかだけを見る
+    await expect(canvas.getByText(CARDS[0].series_title)).toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole("link", { name: "人気順" }));
+
+    // 押した並び順をすぐに選んだ見た目にし、前の条件の結果は読み込み中の枠に替える
+    await expect(canvas.getByRole("link", { name: "人気順" })).toHaveAttribute("aria-current", "true");
+    await expect(canvas.getByRole("status", { name: "読み込み中" })).toBeVisible();
+    await expect(canvas.queryByText(CARDS[0].series_title)).toBeNull();
   },
 };

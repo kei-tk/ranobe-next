@@ -1,18 +1,29 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+import type { ComponentProps } from "react";
 import { expect } from "storybook/test";
 
-import { parseSearchState, searchHref } from "@/features/search/params";
+import { parseSearchState, searchHref, type SearchState } from "@/features/search/params";
 import { ALL_TAGS, COUNTS_FOR_MAGIC } from "@/test/story-data";
 
 import { FacetTable, FacetTableSkeleton } from "./facet-table";
+import { SearchNavigation } from "./search-navigation";
+
+// 画面と同じく、今の条件は SearchNavigation から渡す
+function FacetTableOn({ state, ...props }: { state: SearchState } & ComponentProps<typeof FacetTable>) {
+  return (
+    <SearchNavigation state={state}>
+      <FacetTable {...props} />
+    </SearchNavigation>
+  );
+}
 
 // さがすの、タグで絞り込む表 (docs/ui-design.md §3.2)
 const meta = {
   title: "さがす/タグの表",
-  component: FacetTable,
+  component: FacetTableOn,
   args: { state: parseSearchState({}), counts: ALL_TAGS, allTags: ALL_TAGS },
   decorators: [(Story) => <div className="w-[1000px]">{Story()}</div>],
-} satisfies Meta<typeof FacetTable>;
+} satisfies Meta<typeof FacetTableOn>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

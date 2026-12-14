@@ -1,24 +1,15 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 
 import { SkeletonLine } from "@/components/common/loading";
 import { FacetTable, FacetTableSkeleton } from "@/components/search/facet-table";
+import { ResultsSkeleton } from "@/components/search/results-skeleton";
 import { ResultsView } from "@/components/search/results-view";
-import { SearchControls, SelectedTags } from "@/components/search/search-controls";
-import { SeriesGridSkeleton } from "@/components/series/series-card";
-import { SeriesListSkeleton } from "@/components/series/series-list";
+import { SearchControls, SearchTitle, SelectedTags } from "@/components/search/search-controls";
+import { PendingCount, PendingResults, SearchLink, SearchNavigation } from "@/components/search/search-navigation";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  DEFAULT_VIEW,
-  parseSearchState,
-  searchHref,
-  selectedTags,
-  toQueryString,
-  type SearchState,
-  type ViewKey,
-} from "@/features/search/params";
+import { DEFAULT_VIEW, parseSearchState, toQueryString, type SearchState } from "@/features/search/params";
 import { facetCounts, searchSeries, type FacetCount, type SearchResult } from "@/features/search/queries";
 import { getAllTagCounts } from "@/features/series/queries";
 
@@ -33,13 +24,6 @@ export default function SearchPage({ searchParams }: PageProps<"/search">) {
   );
 }
 
-function titleOf(s: SearchState) {
-  if (s.q) return `「${s.q}」の検索結果`;
-  if (s.author) return `${s.author} の作品`;
-  if (selectedTags(s).length) return "タグで絞り込み";
-  return "すべてのシリーズ";
-}
-
 async function SearchBody({ searchParams }: { searchParams: PageProps<"/search">["searchParams"] }) {
   const state = parseSearchState(await searchParams);
   const key = toQueryString(state);
@@ -52,36 +36,40 @@ async function SearchBody({ searchParams }: { searchParams: PageProps<"/search">
   // そうしないとページの移動 (トランジション) がそこまで待ち、押したタグや入力した語が画面に出るのが遅れる
   //   チップの件数: 入力した語と著者で変わる (タグや並び順だけの変更では key が同じなので、前の表を出したまま差し替える)
   //   件数・結果: 条件すべてで変わる
+  // タグなどを押してからこの画面が届くまでの間は、SearchNavigation が押した先の条件を出し、件数と結果を読み込み中にする
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <Suspense key={key} fallback={<SkeletonLine className="h-4" width="w-12" />}>
-          <ResultCount result={result} />
-        </Suspense>
-        <h1 className="m-0 text-[34px]">{titleOf(state)}</h1>
+    <SearchNavigation state={state}>
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-1">
+          <PendingCount>
+            <Suspense key={key} fallback={<SkeletonLine className="h-4" width="w-12" />}>
+              <ResultCount result={result} />
+            </Suspense>
+          </PendingCount>
+          <SearchTitle />
+        </div>
+
+        <div className="flex flex-col">
+          <Suspense key={`${state.q}\u0000${state.author}`} fallback={<FacetTable counts={null} allTags={allTags} />}>
+            <Facets state={state} allTags={allTags} />
+          </Suspense>
+          <SearchControls />
+        </div>
+
+        <SelectedTags />
+
+        <PendingResults>
+          <Suspense key={key} fallback={<ResultsSkeleton view={state.view} />}>
+            <Results state={state} result={result} resultKey={key} />
+          </Suspense>
+        </PendingResults>
       </div>
-
-      <div className="flex flex-col">
-        <Suspense
-          key={`${state.q}\u0000${state.author}`}
-          fallback={<FacetTable state={state} counts={null} allTags={allTags} />}
-        >
-          <Facets state={state} allTags={allTags} />
-        </Suspense>
-        <SearchControls state={state} />
-      </div>
-
-      <SelectedTags state={state} />
-
-      <Suspense key={key} fallback={<ResultsSkeleton view={state.view} />}>
-        <Results state={state} result={result} resultKey={key} />
-      </Suspense>
-    </div>
+    </SearchNavigation>
   );
 }
 
 async function Facets({ state, allTags }: { state: SearchState; allTags: FacetCount[] }) {
-  return <FacetTable state={state} counts={await facetCounts(state.q, state.author)} allTags={allTags} />;
+  return <FacetTable counts={await facetCounts(state.q, state.author)} allTags={allTags} />;
 }
 
 async function ResultCount({ result }: { result: Promise<SearchResult> }) {
@@ -107,20 +95,13 @@ async function Results({
           タグを減らすか、条件を「いずれか（OR）」にしてみてください。
         </span>
         <Button asChild variant="outline">
-          <Link href={searchHref({ view: state.view })}>条件をリセット</Link>
+          <SearchLink next={parseSearchState({ view: state.view })}>条件をリセット</SearchLink>
         </Button>
       </div>
     );
   }
   // 条件が変わったら「さらに見る」で読んだ分を捨てる
   return <ResultsView key={resultKey} state={state} initial={cards} total={total} />;
-}
-
-// 結果の読み込み中の枠。選んでいる表示 (書影 / リスト / あらすじ / カード / 表) と同じ形にする
-function ResultsSkeleton({ view }: { view: ViewKey }) {
-  if (view === "cover") return <SeriesGridSkeleton variant="cover" count={18} />;
-  if (view === "list") return <SeriesGridSkeleton variant="list" count={12} />;
-  return <SeriesListSkeleton layout={view} count={view === "syn" ? 6 : 12} />;
 }
 
 // 最初に開いたときの枠 (条件を URL から読む前)。表示は初期値の形で出す

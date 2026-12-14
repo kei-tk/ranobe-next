@@ -10,12 +10,12 @@
 
 | 種類 | 確かめること | 本物を使う範囲 | 件数 | コマンド |
 |---|---|---|---|---|
-| 単体テスト | 関数・部品 1 つずつの細かい条件 | 対象のコードだけ。Supabase と Next.js の機能は偽物 | 276 | `npm test` |
-| Storybook のテスト | 部品の描画・操作・アクセシビリティ。基準画像との比較は別コマンド | ブラウザと CSS。保存やログインの処理はモック | 58 × 2 テーマ = 116 | `npm run test:storybook` (画像比較は `npm run test:visual`) |
+| 単体テスト | 関数・部品 1 つずつの細かい条件 | 対象のコードだけ。Supabase と Next.js の機能は偽物 | 284 | `npm test` |
+| Storybook のテスト | 部品の描画・操作・アクセシビリティ。基準画像との比較は別コマンド | ブラウザと CSS。保存やログインの処理はモック | 64 × 2 テーマ = 128 | `npm run test:storybook` (画像比較は `npm run test:visual`) |
 | 結合テスト | アプリのコードから DB までのつながり | ローカルの Supabase (SQL の関数・RLS・認証) | 55 | `npm run test:integration` |
 | E2E テスト | 利用者の主な流れ | アプリ全体 (ビルドしたアプリ・ブラウザ・DB) | 12 ケース。3ブラウザで1版36実行、CI は2版で計72実行 | `npm run test:e2e` (既定は書影あり) |
 
-件数は 2026-12-12 時点。同じテストを値だけ変えて流すものは、値ごとに 1 件と数えている。
+件数は 2026-12-14 時点。同じテストを値だけ変えて流すものは、値ごとに 1 件と数えている。
 
 結合テストと E2E テストは、架空の作品 11 件 ([supabase/seed.sql](../supabase/seed.sql)) を使う。このうち一覧や検索に出るのは 8 件で、残りの 3 件は「出さない」ことを確かめるための作品 (予約だけの作品・子シリーズ・特装版のシリーズ)。
 
@@ -32,6 +32,7 @@
 | さがす | [検索条件と URL の変換](../src/features/search/params.ts) | 検索語・タグ・並び順などの条件を URL のクエリに書き、URL から読み戻す |
 | | [searchSeries / facetCounts](../src/features/search/queries.ts) | 条件に合う作品と、タグごとの作品数を DB から取る |
 | | [FacetTable](../src/components/search/facet-table.tsx) | タグで絞り込む表。タグを押すと、そのタグを付け外しした検索に移る |
+| | [SearchNavigation](../src/components/search/search-navigation.tsx) | 条件を変えたら、次の画面が届く前から、押した先の条件と読み込み中の件数・結果を出す |
 | | [ResultsView](../src/components/search/results-view.tsx) | 検索結果の一覧。「さらに見る」で続きを読み込む |
 | | [GET /api/search](../src/app/api/search/route.ts) | 「さらに見る」の続きを JSON で返す |
 | 作品 | [おすすめの理由](../src/features/series/reasons.ts) | 「あなたへのおすすめ」と「似ているシリーズ」に添える短い理由を作る |
@@ -58,6 +59,7 @@
 | | [RecommendationList](../src/components/home/recommendation-list.tsx) | 「あなたへのおすすめ」の中身。作品を出せないときは案内を出す |
 | さがす | [FacetTable](../src/components/search/facet-table.tsx) | タグで絞り込む表 |
 | | [SearchControls / SelectedTags](../src/components/search/search-controls.tsx) | AND / OR・並び順・表示の切り替えと、選んだタグの一覧 |
+| | [ResultsSkeleton](../src/components/search/results-skeleton.tsx) | 検索結果の読み込み中の枠。表示 (書影・リスト・あらすじ・カード・表) ごとに本物と同じ形 |
 | 作品 | [SeriesCardView / SeriesGrid / SeriesRow](../src/components/series/series-card.tsx) | 作品カードと、その並べ方 (グリッド・横スクロール) |
 | | [SeriesList](../src/components/series/series-list.tsx) | 文字中心の一覧 (あらすじ型・文字カード型・目録型) |
 | | [TagTable / Credits](../src/components/series/detail-parts.tsx) | 作品詳細のタグの表と、著者・イラストの表示 |
@@ -142,6 +144,19 @@
 | 応答を待つあいだに続けて押す | 前に押したタグも残した検索に移る |
 | 移ったあとにブラウザで元の条件に戻る | 押したタグは選ばれていない (押したときの見た目を残さない) |
 | Ctrl / Command / Shift を押しながらクリック | 新しいタブなどで開けるよう、ブラウザに任せる |
+
+#### SearchNavigation ([search-navigation.test.tsx](../src/components/search/search-navigation.test.tsx))
+
+| 条件・操作 | 期待する結果 |
+|---|---|
+| 条件を変える | 次の画面が届く前から、件数と結果を読み込み中の枠にし、押した先の条件を出す |
+| 押した先の画面が届く | 読み込み中をやめ、届いた結果を出す |
+| 続けて押し、途中の画面が先に届く | 最後に押した先の画面が届くまで、読み込み中のまま |
+| 押した先と関係のない条件に移る (ブラウザで戻ったなど) | その条件のとおりに出す |
+| 今と同じ条件へのリンクを押す | 何もしない |
+| リンク先 | 条件の URL (JavaScript が無くても、新しいタブで開いても同じ画面になる) |
+| ヘッダーの検索欄で語を変える | 届くまで読み込み中にし、入れた語の条件を出す |
+| さがすの画面が開いていないときに、ヘッダーから知らせる | 何もしない (エラーにならない) |
 
 #### ResultsView ([results-view.test.tsx](../src/components/search/results-view.test.tsx))
 
@@ -358,6 +373,13 @@
 | 条件なし | 今の並び順が分かる。「条件をリセット」は出さない |
 | 条件あり | 並び順を変えても条件は残る。リセットしても表示の種類は残る |
 | 選んだタグ | × を押すと、そのタグや著者だけが外れる |
+| 条件を変えた直後 (結果は読み込み中) | 押した並び順がすぐに選んだ見た目になり、前の結果は読み込み中の枠に替わる |
+
+#### ResultsSkeleton ([results-skeleton.stories.tsx](../src/components/search/results-skeleton.stories.tsx))
+
+| ストーリー | 確かめること |
+|---|---|
+| 書影 / リスト / あらすじ / カード / 表 | 表示ごとの形で出し、読み上げでは「読み込み中」とだけ伝える |
 
 ### 4.3 作品
 
