@@ -36,6 +36,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // デザインのモック (claude.ai Design から書き出したもの) は検査しない
     "design/**",
+    // Stryker がミューテーションテストの途中で作る作業フォルダ (中身はソースの写し)
+    ".stryker-tmp/**",
   ]),
 ]);
 
