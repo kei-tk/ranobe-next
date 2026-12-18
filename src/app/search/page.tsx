@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { SkeletonLine } from "@/components/common/loading";
+import { SkipLink } from "@/components/common/skip-link";
 import { FacetTable, FacetTableSkeleton } from "@/components/search/facet-table";
 import { ResultsSkeleton } from "@/components/search/results-skeleton";
 import { ResultsView } from "@/components/search/results-view";
 import { SearchControls, SearchTitle, SelectedTags } from "@/components/search/search-controls";
 import { PendingCount, PendingResults, SearchLink, SearchNavigation } from "@/components/search/search-navigation";
+import { SEARCH_CONTROLS_ID, SEARCH_RESULTS_ID, SKIP_TARGET_CLASS } from "@/components/common/skip-targets";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DEFAULT_VIEW, parseSearchState, toQueryString, type SearchState } from "@/features/search/params";
@@ -50,6 +52,11 @@ async function SearchBody({ searchParams }: { searchParams: PageProps<"/search">
         </div>
 
         <div className="flex flex-col">
+          {/* タグは 900 以上あり、Tab で1つずつ通ると結果にたどり着けないので、表の手前で飛ばせるようにする */}
+          <div className="relative">
+            <SkipLink targetId={SEARCH_RESULTS_ID}>検索結果へ移動</SkipLink>
+            <SkipLink targetId={SEARCH_CONTROLS_ID}>検索条件へ移動</SkipLink>
+          </div>
           <Suspense key={`${state.q}\u0000${state.author}`} fallback={<FacetTable counts={null} allTags={allTags} />}>
             <Facets state={state} allTags={allTags} />
           </Suspense>
@@ -58,11 +65,13 @@ async function SearchBody({ searchParams }: { searchParams: PageProps<"/search">
 
         <SelectedTags />
 
-        <PendingResults>
-          <Suspense key={key} fallback={<ResultsSkeleton view={state.view} />}>
-            <Results state={state} result={result} resultKey={key} />
-          </Suspense>
-        </PendingResults>
+        <section id={SEARCH_RESULTS_ID} aria-label="検索結果" tabIndex={-1} className={SKIP_TARGET_CLASS}>
+          <PendingResults>
+            <Suspense key={key} fallback={<ResultsSkeleton view={state.view} />}>
+              <Results state={state} result={result} resultKey={key} />
+            </Suspense>
+          </PendingResults>
+        </section>
       </div>
     </SearchNavigation>
   );

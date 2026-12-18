@@ -3,6 +3,8 @@
 import type { MouseEvent } from "react";
 
 import { Loading } from "@/components/common/loading";
+import { SkipLink } from "@/components/common/skip-link";
+import { SEARCH_CONTROLS_ID } from "@/components/common/skip-targets";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import {
@@ -63,14 +65,18 @@ export function FacetTable({ counts, allTags }: { counts: FacetCount[] | null; a
               {selected.length ? <span className="text-[11px] text-accent-text">{selected.length}件選択</span> : null}
             </div>
             {category === "sub_genre" ? (
-              // キーボードだけでもスクロールできるよう、枠そのものにもフォーカスできるようにする (Safari は自動では当てない)
-              <div
-                role="region"
-                aria-label="サブジャンルのタグ一覧"
-                tabIndex={0}
-                className={cn(SCROLL_BOX, "focus-visible:outline-2 focus-visible:outline-ring")}
-              >
-                {chips}
+              <div className="relative">
+                {/* スクロールする枠の中に置くと、はみ出した分が切れるので、枠の外に置く */}
+                <SkipLink targetId={SEARCH_CONTROLS_ID}>サブジャンルを飛ばす</SkipLink>
+                {/* キーボードだけでもスクロールできるよう、枠そのものにもフォーカスできるようにする (Safari は自動では当てない) */}
+                <div
+                  role="region"
+                  aria-label="サブジャンルのタグ一覧"
+                  tabIndex={0}
+                  className={cn(SCROLL_BOX, "focus-visible:outline-2 focus-visible:outline-ring")}
+                >
+                  {chips}
+                </div>
               </div>
             ) : (
               chips

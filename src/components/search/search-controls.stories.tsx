@@ -5,6 +5,7 @@ import { SeriesGrid } from "@/components/series/series-card";
 import { parseSearchState, searchHref, type SearchState } from "@/features/search/params";
 import { CARDS } from "@/test/story-data";
 
+import { FacetTable } from "./facet-table";
 import { SearchControls, SelectedTags } from "./search-controls";
 import { PendingResults, SearchNavigation } from "./search-navigation";
 
@@ -102,5 +103,27 @@ export const Changing: Story = {
     await expect(canvas.getByRole("link", { name: "人気順" })).toHaveAttribute("aria-current", "true");
     await expect(canvas.getByRole("status", { name: "読み込み中" })).toBeVisible();
     await expect(canvas.queryByText(CARDS[0].series_title)).toBeNull();
+  },
+};
+
+// 本物と同じ 883 個。1つずつ Tab で通ると、並び順にたどり着けない数
+const SUB_GENRES = Array.from({ length: 883 }, (_, i) => ({ category: "sub_genre", tag: `サブジャンル${i + 1}`, n: 1000 - i }));
+
+export const SkipSubGenres: Story = {
+  name: "サブジャンルを飛ばす (883個)",
+  render: ({ state }) => (
+    <SearchNavigation state={state}>
+      <FacetTable counts={SUB_GENRES} allTags={SUB_GENRES} />
+      <SearchControls />
+    </SearchNavigation>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("link", { name: "サブジャンルを飛ばす" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByRole("group", { name: "検索条件の切り替え" })).toHaveFocus();
+
+    // 883 個のタグを1つも通らず、次の Tab で最初の条件に進む
+    await userEvent.tab();
+    await expect(canvas.getByRole("link", { name: "すべて含む（AND）" })).toHaveFocus();
   },
 };

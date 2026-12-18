@@ -101,6 +101,26 @@ export const ManySubGenres: Story = {
   },
 };
 
+export const SkipSubGenres: Story = {
+  name: "スキップリンク (フォーカスが来たとき)",
+  play: async ({ canvas, userEvent }) => {
+    const skip = canvas.getByRole("link", { name: "サブジャンルを飛ばす" });
+    // ふだんは 1px に縮めて見えなくしてある
+    await expect(skip.offsetWidth).toBe(1);
+    const box = canvas.getByRole("region", { name: "サブジャンルのタグ一覧" });
+    const top = box.getBoundingClientRect().top;
+
+    // 雰囲気の最後のタグから Tab を押すと、サブジャンルのタグより先にこのリンクに来る
+    canvas.getByRole("link", { name: "切ない 250" }).focus();
+    await userEvent.tab();
+
+    await expect(skip).toHaveFocus();
+    await expect(skip.offsetWidth).toBeGreaterThan(100);
+    // 重ねて出すので、下のタグの位置は変わらない
+    await expect(box.getBoundingClientRect().top).toBe(top);
+  },
+};
+
 export const Skeleton: Story = {
   name: "読み込み中",
   render: () => <FacetTableSkeleton />,

@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { SERIES } from "../support/seed";
-import { here, seriesLink } from "./support/page";
+import { here, seriesLink, skip, tabToLink } from "./support/page";
 import { createTestUser, deleteTestUsers, expectLoggedIn, logIn, newAccount } from "./support/users";
 
 // ログインして、お気に入りを記録する流れ
@@ -43,6 +43,13 @@ test("新規登録して、お気に入りに追加した作品がマイペー�
   await test.step("ホームのあなたへのおすすめに、理由を付けて出る", async () => {
     await page.goto("/");
     await expect(page.getByText(`『${SERIES.starFall.title}』と同じ著者`)).toBeVisible();
+  });
+
+  await test.step("「新作・新刊へ移動」で、おすすめの作品を通らずに新作・新刊へ進む", async () => {
+    await skip(page, "新作・新刊へ移動");
+    await tabToLink(page);
+    const releases = page.getByRole("region", { name: "新作・新刊", exact: true });
+    await expect(releases.getByRole("link").first()).toBeFocused();
   });
 });
 
