@@ -11,9 +11,8 @@ export function ReleaseCalendar({ cards }: { cards: SeriesCard[] }) {
     <div className="flex flex-col gap-5">
       <Heading note={`${cards.length}シリーズ`} />
       <div>
-        {/* 表の前と後ろの両方に置く。前だけだと最後まで見た人が、後ろだけだと着いたばかりの人が、100件を通らないと戻れない */}
-        <BackToTop />
         <SeriesList cards={cards} layout="table" lead="date" showCover={variant.CALENDAR_SHOWS_COVER} scroll />
+        {/* 最後まで見た人が、100件を通らずに上へ戻れるように。表の前には置かない (カレンダーには自分で選んで入るので、着いてすぐ戻ることは少ない) */}
         <BackToTop />
       </div>
     </div>

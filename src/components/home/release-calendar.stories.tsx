@@ -26,24 +26,25 @@ export const Default: Story = {
 export const BackToTop: Story = {
   name: "ページの先頭へ戻る (フォーカスが来たとき)",
   play: async ({ canvas, userEvent }) => {
-    const [before, after] = canvas.getAllByRole("link", { name: "ページの先頭へ戻る" });
+    const back = canvas.getByRole("link", { name: "ページの先頭へ戻る" });
     const rows = canvas.getByRole("list");
-    const top = rows.getBoundingClientRect().top;
+    // 行は枠の中でスクロールするので、位置は枠 (高さの決まった箱) の下端で比べる
+    const frame = rows.closest("[data-slot=scroll-area]")!;
+    const bottom = frame.getBoundingClientRect().bottom;
     // ふだんは 1px に縮めて見えなくしてある
-    await expect(before.offsetWidth).toBe(1);
+    await expect(back.offsetWidth).toBe(1);
 
-    // 表の前: カレンダーに着いて最初の Tab で現れる。重ねて出すので、表の位置は変わらない
-    await userEvent.tab();
-    await expect(before).toHaveFocus();
-    await expect(before.offsetWidth).toBeGreaterThan(100);
-    await expect(rows.getBoundingClientRect().top).toBe(top);
-
-    // 表の後ろ: 最後の作品の次の Tab で現れる
+    // 表の前には置かない: カレンダーに着いて最初の Tab は、そのまま最初の作品に進む
     const works = within(rows).getAllByRole("link");
+    await userEvent.tab();
+    await expect(works[0]).toHaveFocus();
+
+    // 表の後ろ: 最後の作品の次の Tab で現れる。重ねて出すので、表の位置は変わらない
     works[works.length - 1].focus();
     await userEvent.tab();
-    await expect(after).toHaveFocus();
-    await expect(after.offsetWidth).toBeGreaterThan(100);
+    await expect(back).toHaveFocus();
+    await expect(back.offsetWidth).toBeGreaterThan(100);
+    await expect(frame.getBoundingClientRect().bottom).toBe(bottom);
   },
 };
 

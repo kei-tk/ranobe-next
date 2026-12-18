@@ -145,26 +145,15 @@ test.describe("ホームのスキップリンク", () => {
     expect(here(page)).toBe("/");
   });
 
-  test("「新刊カレンダーへ移動」を押すと、次の Tab で「ページの先頭へ戻る」に進む", async ({ page }) => {
+  test("「新刊カレンダーへ移動」を押すと、次の Tab でカレンダーの最初の作品に進む", async ({ page }) => {
     await page.goto("/");
+    await expect(calendarWorks(page).first()).toBeVisible();
 
     await skip(page, "新刊カレンダーへ移動");
     await expect(calendar(page)).toBeFocused();
 
-    await pressTab(page);
-    await expect(backToTop(page).first()).toBeFocused();
-  });
-
-  test("カレンダーの表の前の「ページの先頭へ戻る」で、欄を選び直せる場所に戻る", async ({ page }) => {
-    await page.goto("/");
-    await skip(page, "新刊カレンダーへ移動");
-    await pressTab(page);
-
-    await page.keyboard.press("Enter");
-    await expect(top(page)).toBeFocused();
-
-    await pressTab(page);
-    await expect(page.getByRole("link", { name: "新作・新刊へ移動" })).toBeFocused();
+    await tabToLink(page);
+    await expect(calendarWorks(page).first()).toBeFocused();
   });
 
   test("カレンダーの最後の作品の次の Tab で「ページの先頭へ戻る」が出て、先頭に戻れる", async ({ page }) => {
@@ -174,7 +163,7 @@ test.describe("ホームのスキップリンク", () => {
 
     await works.last().focus();
     await pressTab(page);
-    await expect(backToTop(page).last()).toBeFocused();
+    await expect(backToTop(page)).toBeFocused();
 
     await page.keyboard.press("Enter");
     await expect(top(page)).toBeFocused();
@@ -185,7 +174,7 @@ test.describe("ホームのスキップリンク", () => {
   test.describe("スマートフォンの幅", () => {
     test.use({ viewport: { width: 320, height: 640 } });
 
-    // [押すリンク, 飛び先]。先頭へ戻るは、カレンダーへ飛んでから押す
+    // [押すリンク, 押す順, 飛び先]。先頭へ戻るは、カレンダーへ飛んでから押す
     for (const [name, steps, target] of [
       ["新作・新刊へ移動", ["新作・新刊へ移動"], releases],
       ["新刊カレンダーへ移動", ["新刊カレンダーへ移動"], calendar],
