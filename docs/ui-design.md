@@ -192,6 +192,7 @@ Radix を使う部品はクライアント部品になる。操作のある所�
 | `LibrarySkeleton`、`TagTableSkeleton`、`SynopsisSkeleton` | `series/detail-parts.tsx` | 作品詳細 (両方の版) |
 | `FacetTableSkeleton` | `search/facet-table.tsx` | さがすを最初に開いたとき |
 | `ReleaseCalendarSkeleton` | `home/release-calendar.tsx` | ホーム |
+| `AuthFormSkeleton` | `app/auth/auth-form.tsx` | ログイン。ログイン後の戻り先 (URL の `next`) を読み終えるまで、入力欄を出さない (読む前に出すと、差し替わるときに入力が消えたり、戻り先が `/` のまま送られたりする) |
 
 - ホームの「あなたへのおすすめ」は、ログインの確認とおすすめの計算を待たずに枠を出す。ブラウザにログインの Cookie があれば見出しと作品の並びの枠を、無ければログインの案内を最初の描画から出し (描画前のスクリプトが `<html data-session>` を付け、CSS で出し分ける)、作品の並びだけを後から差し込む
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { AuthForm } from "@/app/auth/auth-form";
+import { AuthForm, AuthFormSkeleton } from "@/app/auth/auth-form";
 
 export const metadata: Metadata = { title: "ログイン" };
 
@@ -9,7 +9,8 @@ export const metadata: Metadata = { title: "ログイン" };
 export default function AuthPage({ searchParams }: PageProps<"/auth">) {
   return (
     <div className="mx-auto flex w-full max-w-[440px] flex-col gap-6">
-      <Suspense fallback={<AuthForm next="/" />}>
+      {/* 戻り先 (next) を読み終えてからフォームを出す。読む前に出すと、入力のあとで差し替わってしまう */}
+      <Suspense fallback={<AuthFormSkeleton />}>
         <AuthFormWithNext searchParams={searchParams} />
       </Suspense>
     </div>

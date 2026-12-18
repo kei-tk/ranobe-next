@@ -3,7 +3,7 @@ import { expect, mocked, userEvent } from "storybook/test";
 
 import { signIn, signUp } from "@/features/user/auth-actions";
 
-import { AuthForm } from "./auth-form";
+import { AuthForm, AuthFormSkeleton } from "./auth-form";
 
 // ログイン / 新規登録のフォーム。Server Action (signIn / signUp) は偽物に差し替えてある (.storybook/preview.tsx)
 const meta = {
@@ -89,5 +89,16 @@ export const SignUp: Story = {
       await userEvent.click(canvas.getByRole("button", { name: "登録する" }));
       await expect(await canvas.findByRole("status")).toHaveTextContent("確認メールを送りました");
     });
+  },
+};
+
+export const Skeleton: Story = {
+  name: "読み込み中",
+  render: () => <AuthFormSkeleton />,
+  play: async ({ canvas }) => {
+    // 戻り先を読み終えるまでは、入力欄もボタンも出さない (入力しても、差し替わるときに消えてしまうため)
+    await expect(canvas.getByRole("status", { name: "読み込み中" })).toBeVisible();
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+    await expect(canvas.queryByRole("button")).toBeNull();
   },
 };
