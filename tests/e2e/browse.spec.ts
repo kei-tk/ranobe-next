@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 
 import { SERIES, VISIBLE_BY_NEWEST } from "../support/seed";
-import { here, pressTab, seriesLink, skip, tabToLink } from "./support/page";
+import { here, pressTab, seriesLink } from "./support/page";
 
 // 未ログインの人が、作品を探して詳細を見る流れ
 
@@ -48,52 +48,78 @@ test("タグを押すと絞り込まれ、もう一度押すと外れる", async
   });
 });
 
-test.describe("さがす画面のスキップリンク", () => {
+// 長い並び (タグ・作品) は、枠に広げたリンクで Tab 1回で飛ばす。Enter で中に入り、Esc で枠に戻る
+const group = (page: Page, label: string) => page.getByRole("link", { name: `${label}。Enter で中に入る`, exact: true });
+
+// ヘッダーの最後の部品 (未ログインならログイン) から、本文に向けて Tab を押し始める
+async function fromHeader(page: Page) {
+  await page.getByRole("banner").getByRole("link", { name: "ログイン" }).focus();
+}
+
+// Tab で止まった枠と、枠の上に出る案内が、固定のヘッダーの下に見えていること
+async function expectBelowHeader(page: Page, label: string) {
+  const header = await page.getByRole("banner").boundingBox();
+  const bottom = header!.y + header!.height;
+  const box = await group(page, label).boundingBox();
+  const hint = await page.getByText(`${label}: Enter で中に入る`).boundingBox();
+  expect(hint!.y).toBeGreaterThanOrEqual(bottom);
+  expect(box!.y).toBeGreaterThanOrEqual(bottom);
+  expect(box!.y).toBeLessThan(page.viewportSize()!.height);
+}
+
+test.describe("さがす画面の、Tab 1回で飛ばす枠", () => {
   const results = (page: Page) => page.getByRole("region", { name: "検索結果" });
-  const controls = (page: Page) => page.getByRole("group", { name: "検索条件の切り替え" });
   const firstControl = (page: Page) => page.getByRole("link", { name: "すべて含む（AND）" });
 
-  test("「検索結果へ移動」を押すと、次の Tab で最初の作品に進む", async ({ page }) => {
+  test("ヘッダーの次から、タグの3つの行に1回ずつ止まり、次の Tab で AND の条件に進む", async ({ page }) => {
     await page.goto("/search");
     await expect(page.getByText("8件", { exact: true })).toBeVisible();
+    await fromHeader(page);
 
-    await skip(page, "検索結果へ移動");
-    await expect(results(page)).toBeFocused();
-
+    for (const label of ["ジャンルのタグ", "雰囲気のタグ", "サブジャンルのタグ"]) {
+      await pressTab(page);
+      await expect(group(page, label)).toBeFocused();
+    }
     await pressTab(page);
+    await expect(firstControl(page)).toBeFocused();
+  });
+
+  test("サブジャンルの枠で Enter を押すと中のタグに入り、Esc で枠に戻る", async ({ page }) => {
+    await page.goto("/search");
+    const box = page.getByRole("region", { name: "サブジャンルのタグ一覧" });
+    await expect(box.getByRole("link")).not.toHaveCount(0);
+    await group(page, "サブジャンルのタグ").focus();
+
+    await page.keyboard.press("Enter");
+    await expect(box).toBeFocused();
+    await pressTab(page);
+    await expect(box.getByRole("link").first()).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await expect(group(page, "サブジャンルのタグ")).toBeFocused();
+    await pressTab(page);
+    await expect(firstControl(page)).toBeFocused();
+  });
+
+  test("検索結果の枠で Enter を押すと最初の作品に入り、Esc で枠に戻る", async ({ page }) => {
+    await page.goto("/search");
+    await expect(page.getByText("8件", { exact: true })).toBeVisible();
+    await group(page, "検索結果").focus();
+
+    await page.keyboard.press("Enter");
     await expect(seriesLink(results(page), VISIBLE_BY_NEWEST[0])).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await expect(group(page, "検索結果")).toBeFocused();
     expect(here(page)).toBe("/search");
   });
 
-  test("「検索条件へ移動」を押すと、次の Tab で AND の条件に進む", async ({ page }) => {
-    await page.goto("/search");
-
-    await skip(page, "検索条件へ移動");
-    await expect(controls(page)).toBeFocused();
-
-    await pressTab(page);
-    await expect(firstControl(page)).toBeFocused();
-  });
-
-  test("「サブジャンルを飛ばす」を押すと、タグを通らずに AND の条件に進む", async ({ page }) => {
-    await page.goto("/search");
-    // 飛ばす相手のタグがあることを先に確かめる (無ければ、飛ばさなくても次に進めてしまう)
-    const tags = page.getByRole("region", { name: "サブジャンルのタグ一覧" }).getByRole("link");
-    await expect(tags).not.toHaveCount(0);
-
-    await skip(page, "サブジャンルを飛ばす");
-    await expect(controls(page)).toBeFocused();
-
-    await pressTab(page);
-    await expect(firstControl(page)).toBeFocused();
-  });
-
-  test("検索結果が 0 件のときは、次の Tab で「条件をリセット」に進む", async ({ page }) => {
+  test("検索結果が 0 件のときは、Enter で「条件をリセット」に入る", async ({ page }) => {
     await page.goto(`/search?q=${encodeURIComponent("どの作品にも無い語")}`);
     await expect(page.getByText("該当するシリーズが見つかりませんでした")).toBeVisible();
+    await group(page, "検索結果").focus();
 
-    await skip(page, "検索結果へ移動");
-    await pressTab(page);
+    await page.keyboard.press("Enter");
 
     // 同じ名前のリンクが条件の行にもあるので、検索結果の中のものに絞る
     await expect(results(page).getByRole("link", { name: "条件をリセット" })).toBeFocused();
@@ -103,96 +129,82 @@ test.describe("さがす画面のスキップリンク", () => {
     // 幅 320 ではヘッダーが 3 段に折り返し、最も高くなる
     test.use({ viewport: { width: 320, height: 640 } });
 
-    for (const [name, target] of [
-      ["検索結果へ移動", results],
-      ["検索条件へ移動", controls],
-    ] as const) {
-      test(`「${name}」の移動先が、固定のヘッダーに隠れない`, async ({ page }) => {
-        await page.goto("/search");
-        await expect(page.getByText("8件", { exact: true })).toBeVisible();
+    test("Tab で止まった検索結果の枠が、固定のヘッダーに隠れない", async ({ page }) => {
+      await page.goto("/search");
+      await expect(page.getByText("8件", { exact: true })).toBeVisible();
+      await firstControl(page).focus();
 
-        await skip(page, name);
-        await expect(target(page)).toBeFocused();
-
-        const header = await page.getByRole("banner").boundingBox();
-        const box = await target(page).boundingBox();
-        expect(box!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
-        // 画面の下に残ったままでも上の条件は満たすので、画面の上半分まで来ていることも見る
-        expect(box!.y).toBeLessThan(320);
-      });
-    }
+      // 条件の行の部品を順に進み、検索結果の枠まで行く
+      for (let i = 0; i < 12 && !(await group(page, "検索結果").evaluate((el) => el === document.activeElement)); i++) {
+        await pressTab(page);
+      }
+      await expect(group(page, "検索結果")).toBeFocused();
+      await expectBelowHeader(page, "検索結果");
+    });
   });
 });
 
-test.describe("ホームのスキップリンク", () => {
-  const top = (page: Page) => page.getByRole("navigation", { name: "ページ内の移動" });
-  const releases = (page: Page) => page.getByRole("region", { name: "新作・新刊", exact: true });
-  const calendar = (page: Page) => page.getByRole("region", { name: "新刊カレンダー", exact: true });
-  const backToTop = (page: Page) => calendar(page).getByRole("link", { name: "ページの先頭へ戻る" });
-  // カレンダーの作品 (WebKit は印の無いリストを list と扱わないので、listitem ではなくリンクの名前で分ける)
-  const calendarWorks = (page: Page) => calendar(page).getByRole("link").filter({ hasNotText: "ページの先頭へ戻る" });
+test.describe("ホームの、Tab 1回で飛ばす枠", () => {
+  // 枠の中の作品 (枠のリンクと同じ箱に入っている)
+  const works = (page: Page, label: string) => group(page, label).locator("xpath=..").locator('a[href^="/series/"]');
+  const calendarWorks = (page: Page) => works(page, "新刊カレンダー");
 
-  test("「新作・新刊へ移動」を押すと、次の Tab で新作・新刊の最初の作品に進む", async ({ page }) => {
+  test("ヘッダーの次から、新作・新刊とカレンダーの枠に1回ずつ止まる", async ({ page }) => {
     await page.goto("/");
-    await expect(releases(page).getByRole("link").first()).toBeVisible();
+    await expect(calendarWorks(page).first()).toBeVisible();
+    await fromHeader(page);
 
-    await skip(page, "新作・新刊へ移動");
-    await expect(releases(page)).toBeFocused();
+    // 未ログインでは、先にログインの案内のボタンがある
+    await pressTab(page);
+    await expect(page.getByRole("main").getByRole("link", { name: "ログイン" })).toBeFocused();
+    await pressTab(page);
+    await expect(group(page, "新作・新刊")).toBeFocused();
+    await pressTab(page);
+    await expect(group(page, "新刊カレンダー")).toBeFocused();
+  });
 
-    // 並びは表示のたびに変わるので、作品名ではなく欄の中の最初のリンクで見る
-    await tabToLink(page);
-    await expect(releases(page).getByRole("link").first()).toBeFocused();
+  test("新作・新刊の枠で Enter を押すと最初の作品に入り、Esc で枠に戻る", async ({ page }) => {
+    await page.goto("/");
+    await expect(works(page, "新作・新刊").first()).toBeVisible();
+    await group(page, "新作・新刊").focus();
+
+    // 並びは表示のたびに変わるので、作品名ではなく、枠の中の最初の作品かどうかで見る
+    await page.keyboard.press("Enter");
+    await expect(works(page, "新作・新刊").first()).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await expect(group(page, "新作・新刊")).toBeFocused();
     expect(here(page)).toBe("/");
   });
 
-  test("「新刊カレンダーへ移動」を押すと、次の Tab でカレンダーの最初の作品に進む", async ({ page }) => {
+  test("カレンダーの枠で Enter を押すと最初の作品に入り、Tab で次の作品に進み、Esc で枠に戻る", async ({ page }) => {
     await page.goto("/");
-    await expect(calendarWorks(page).first()).toBeVisible();
-
-    await skip(page, "新刊カレンダーへ移動");
-    await expect(calendar(page)).toBeFocused();
-
-    await tabToLink(page);
-    await expect(calendarWorks(page).first()).toBeFocused();
-  });
-
-  test("カレンダーの最後の作品の次の Tab で「ページの先頭へ戻る」が出て、先頭に戻れる", async ({ page }) => {
-    await page.goto("/");
-    const works = calendarWorks(page);
-    await expect(works).not.toHaveCount(0);
-
-    await works.last().focus();
-    await pressTab(page);
-    await expect(backToTop(page)).toBeFocused();
+    await expect(calendarWorks(page).nth(1)).toBeVisible();
+    await group(page, "新刊カレンダー").focus();
 
     await page.keyboard.press("Enter");
-    await expect(top(page)).toBeFocused();
+    await expect(calendarWorks(page).first()).toBeFocused();
     await pressTab(page);
-    await expect(page.getByRole("link", { name: "新作・新刊へ移動" })).toBeFocused();
+    await expect(calendarWorks(page).nth(1)).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await expect(group(page, "新刊カレンダー")).toBeFocused();
   });
 
   test.describe("スマートフォンの幅", () => {
     test.use({ viewport: { width: 320, height: 640 } });
 
-    // [押すリンク, 押す順, 飛び先]。先頭へ戻るは、カレンダーへ飛んでから押す
-    for (const [name, steps, target] of [
-      ["新作・新刊へ移動", ["新作・新刊へ移動"], releases],
-      ["新刊カレンダーへ移動", ["新刊カレンダーへ移動"], calendar],
-      ["ページの先頭へ戻る", ["新刊カレンダーへ移動", "ページの先頭へ戻る"], top],
-    ] as const) {
-      test(`「${name}」の移動先が、固定のヘッダーに隠れない`, async ({ page }) => {
-        await page.goto("/");
-        await expect(calendarWorks(page).first()).toBeVisible();
+    test("Tab で止まった新作・新刊とカレンダーの枠が、固定のヘッダーに隠れない", async ({ page }) => {
+      await page.goto("/");
+      await expect(calendarWorks(page).first()).toBeVisible();
+      await page.getByRole("main").getByRole("link", { name: "ログイン" }).focus();
 
-        for (const step of steps) await skip(page, step);
-        await expect(target(page)).toBeFocused();
-
-        const header = await page.getByRole("banner").boundingBox();
-        const box = await target(page).boundingBox();
-        expect(box!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
-        expect(box!.y).toBeLessThan(320);
-      });
-    }
+      for (const label of ["新作・新刊", "新刊カレンダー"]) {
+        await pressTab(page);
+        await expect(group(page, label)).toBeFocused();
+        await expectBelowHeader(page, label);
+      }
+    });
   });
 });
 

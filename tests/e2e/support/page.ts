@@ -17,15 +17,3 @@ export async function pressTab(page: Page) {
   await page.keyboard.press(safariOnMac ? "Alt+Tab" : "Tab");
 }
 
-// Tab で次のリンクに進む。Firefox は横や縦にスクロールする枠そのものにも Tab で止まるので、そのときはもう1回押す
-export async function tabToLink(page: Page) {
-  await pressTab(page);
-  if (!(await page.evaluate(() => document.activeElement instanceof HTMLAnchorElement))) await pressTab(page);
-}
-
-// ふだんは見えないスキップリンクを、キーボードと同じくフォーカスして Enter で押す
-export async function skip(page: Page, name: string) {
-  const link = page.getByRole("link", { name, exact: true }).first();
-  await link.focus();
-  await link.press("Enter");
-}

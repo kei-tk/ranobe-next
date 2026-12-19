@@ -23,28 +23,23 @@ export const Default: Story = {
   },
 };
 
-export const BackToTop: Story = {
-  name: "ページの先頭へ戻る (フォーカスが来たとき)",
+export const SkipGroup: Story = {
+  name: "Tab 1回で飛ばす・Enter で入る・Esc で戻る",
   play: async ({ canvas, userEvent }) => {
-    const back = canvas.getByRole("link", { name: "ページの先頭へ戻る" });
-    const rows = canvas.getByRole("list");
-    // 行は枠の中でスクロールするので、位置は枠 (高さの決まった箱) の下端で比べる
-    const frame = rows.closest("[data-slot=scroll-area]")!;
-    const bottom = frame.getBoundingClientRect().bottom;
-    // ふだんは 1px に縮めて見えなくしてある
-    await expect(back.offsetWidth).toBe(1);
+    const parent = canvas.getByRole("link", { name: "新刊カレンダー。Enter で中に入る" });
+    const works = within(canvas.getByRole("list")).getAllByRole("link");
 
-    // 表の前には置かない: カレンダーに着いて最初の Tab は、そのまま最初の作品に進む
-    const works = within(rows).getAllByRole("link");
+    // 作品には止まらず、表の枠に止まる
     await userEvent.tab();
+    await expect(parent).toHaveFocus();
+
+    await userEvent.keyboard("{Enter}");
     await expect(works[0]).toHaveFocus();
-
-    // 表の後ろ: 最後の作品の次の Tab で現れる。重ねて出すので、表の位置は変わらない
-    works[works.length - 1].focus();
     await userEvent.tab();
-    await expect(back).toHaveFocus();
-    await expect(back.offsetWidth).toBeGreaterThan(100);
-    await expect(frame.getBoundingClientRect().bottom).toBe(bottom);
+    await expect(works[1]).toHaveFocus();
+
+    await userEvent.keyboard("{Escape}");
+    await expect(parent).toHaveFocus();
   },
 };
 

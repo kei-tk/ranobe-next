@@ -2,7 +2,6 @@
 
 import { X } from "lucide-react";
 
-import { SEARCH_CONTROLS_ID, SKIP_TARGET_CLASS } from "@/components/common/skip-targets";
 import { Button } from "@/components/ui/button";
 import { VIEW_OPTIONS, parseSearchState, selectedTags, toggleTag, type SearchState } from "@/features/search/params";
 import { cn } from "@/lib/utils";
@@ -62,13 +61,7 @@ export function SearchControls() {
   const { state } = useSearchNavigation();
   const hasFilter = Boolean(state.q || state.author || selectedTags(state).length);
   return (
-    <div
-      id={SEARCH_CONTROLS_ID}
-      role="group"
-      aria-label="検索条件の切り替え"
-      tabIndex={-1}
-      className={cn("flex flex-wrap items-center gap-x-6 gap-y-3 border-b-2 border-border py-3", SKIP_TARGET_CLASS)}
-    >
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b-2 border-border py-3">
       <Segmented
         label="複数タグの条件"
         value={state.mode}

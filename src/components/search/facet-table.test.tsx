@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SEARCH_CONTROLS_ID } from "@/components/common/skip-targets";
 import { parseSearchState, type SearchState } from "@/features/search/params";
 import type { FacetCount } from "@/features/search/queries";
 
@@ -141,16 +141,18 @@ describe("FacetTable", () => {
   });
 });
 
-// 押したタグは、サーバーの応答 (次の条件での描き直し) を待たずに選んだ見た目にする
-describe("FacetTable のスキップリンク", () => {
-  it("サブジャンルの枠のすぐ手前に、条件の行へ飛ぶリンクを置く", () => {
+describe("FacetTable を Tab 1回で飛ばす枠", () => {
+  it("行ごとに枠を置き、Tab ではタグに止まらず次の行の枠へ進む", async () => {
+    const user = userEvent.setup();
     render(<Table state={parseSearchState({})} counts={null} allTags={[...ALL, ...many("sub_genre", 3)]} />);
+    const group = (name: string) => screen.getByRole("link", { name: `${name}のタグ。Enter で中に入る` });
 
-    const skip = screen.getByRole("link", { name: "サブジャンルを飛ばす" });
-
-    expect(skip.getAttribute("href")).toBe(`#${SEARCH_CONTROLS_ID}`);
-    // 枠の中に置くと、スクロールで切れて見えなくなる
-    expect(skip.nextElementSibling).toBe(screen.getByRole("region", { name: "サブジャンルのタグ一覧" }));
+    await user.tab();
+    expect(group("ジャンル")).toHaveFocus();
+    await user.tab();
+    expect(group("雰囲気")).toHaveFocus();
+    await user.tab();
+    expect(group("サブジャンル")).toHaveFocus();
   });
 });
 

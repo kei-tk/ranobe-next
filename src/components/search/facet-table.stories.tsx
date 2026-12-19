@@ -101,23 +101,29 @@ export const ManySubGenres: Story = {
   },
 };
 
-export const SkipSubGenres: Story = {
-  name: "スキップリンク (フォーカスが来たとき)",
+export const SkipRows: Story = {
+  name: "行ごとに Tab 1回で飛ばす",
   play: async ({ canvas, userEvent }) => {
-    const skip = canvas.getByRole("link", { name: "サブジャンルを飛ばす" });
-    // ふだんは 1px に縮めて見えなくしてある
-    await expect(skip.offsetWidth).toBe(1);
     const box = canvas.getByRole("region", { name: "サブジャンルのタグ一覧" });
     const top = box.getBoundingClientRect().top;
+    const hint = (name: string) => canvas.queryByText((_, el) => el?.textContent === `${name}のタグ: Enter で中に入る`);
 
-    // 雰囲気の最後のタグから Tab を押すと、サブジャンルのタグより先にこのリンクに来る
-    canvas.getByRole("link", { name: "切ない 250" }).focus();
-    await userEvent.tab();
-
-    await expect(skip).toHaveFocus();
-    await expect(skip.offsetWidth).toBeGreaterThan(100);
-    // 重ねて出すので、下のタグの位置は変わらない
+    // タグには止まらず、行の枠に1回ずつ止まる。止まった行には、入り方を枠の上に出す
+    for (const name of ["ジャンル", "雰囲気", "サブジャンル"]) {
+      await userEvent.tab();
+      const group = canvas.getByRole("link", { name: `${name}のタグ。Enter で中に入る` });
+      await expect(group).toHaveFocus();
+      await expect(hint(name)).toBeVisible();
+      // 行の周りにフォーカスの枠を出す
+      await expect(getComputedStyle(group).outlineStyle).toBe("solid");
+    }
+    // 案内は重ねて出すので、タグの位置は変わらない
     await expect(box.getBoundingClientRect().top).toBe(top);
+
+    // Enter で中に入ると、戻り方 (Esc) を出す
+    await userEvent.keyboard("{Enter}");
+    await expect(box).toHaveFocus();
+    await expect(canvas.getByText((_, el) => el?.textContent === "サブジャンルのタグ: Esc で外に出る")).toBeVisible();
   },
 };
 

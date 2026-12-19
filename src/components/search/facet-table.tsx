@@ -3,8 +3,7 @@
 import type { MouseEvent } from "react";
 
 import { Loading } from "@/components/common/loading";
-import { SkipLink } from "@/components/common/skip-link";
-import { SEARCH_CONTROLS_ID } from "@/components/common/skip-targets";
+import { SkipGroup } from "@/components/common/skip-group";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import {
@@ -64,11 +63,10 @@ export function FacetTable({ counts, allTags }: { counts: FacetCount[] | null; a
               {LABELS[category]}
               {selected.length ? <span className="text-[11px] text-accent-text">{selected.length}件選択</span> : null}
             </div>
-            {category === "sub_genre" ? (
-              <div className="relative">
-                {/* スクロールする枠の中に置くと、はみ出した分が切れるので、枠の外に置く */}
-                <SkipLink targetId={SEARCH_CONTROLS_ID}>サブジャンルを飛ばす</SkipLink>
-                {/* キーボードだけでもスクロールできるよう、枠そのものにもフォーカスできるようにする (Safari は自動では当てない) */}
+            {/* タグは 900 以上あるので、行ごとに Tab 1回で飛ばせるようにする (Enter で中のタグに入る) */}
+            <SkipGroup label={`${LABELS[category]}のタグ`}>
+              {category === "sub_genre" ? (
+                // キーボードだけでもスクロールできるよう、枠そのものにもフォーカスできるようにする (Safari は自動では当てない)
                 <div
                   role="region"
                   aria-label="サブジャンルのタグ一覧"
@@ -77,10 +75,10 @@ export function FacetTable({ counts, allTags }: { counts: FacetCount[] | null; a
                 >
                   {chips}
                 </div>
-              </div>
-            ) : (
-              chips
-            )}
+              ) : (
+                chips
+              )}
+            </SkipGroup>
           </div>
         );
       })}

@@ -118,12 +118,15 @@ export const SkipSubGenres: Story = {
     </SearchNavigation>
   ),
   play: async ({ canvas, userEvent }) => {
-    canvas.getByRole("link", { name: "サブジャンルを飛ばす" }).focus();
-    await userEvent.keyboard("{Enter}");
-    await expect(canvas.getByRole("group", { name: "検索条件の切り替え" })).toHaveFocus();
+    const subGenres = canvas.getByRole("link", { name: "サブジャンルのタグ。Enter で中に入る" });
+    subGenres.focus();
 
     // 883 個のタグを1つも通らず、次の Tab で最初の条件に進む
     await userEvent.tab();
     await expect(canvas.getByRole("link", { name: "すべて含む（AND）" })).toHaveFocus();
+
+    // 戻ると、タグではなくサブジャンルの枠に止まる
+    await userEvent.tab({ shift: true });
+    await expect(subGenres).toHaveFocus();
   },
 };

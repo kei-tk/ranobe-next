@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { SERIES } from "../support/seed";
-import { here, seriesLink, skip, tabToLink } from "./support/page";
+import { here, pressTab, seriesLink } from "./support/page";
 import { createTestUser, deleteTestUsers, expectLoggedIn, logIn, newAccount } from "./support/users";
 
 // ログインして、お気に入りを記録する流れ
@@ -45,11 +45,12 @@ test("新規登録して、お気に入りに追加した作品がマイペー�
     await expect(page.getByText(`『${SERIES.starFall.title}』と同じ著者`)).toBeVisible();
   });
 
-  await test.step("「新作・新刊へ移動」で、おすすめの作品を通らずに新作・新刊へ進む", async () => {
-    await skip(page, "新作・新刊へ移動");
-    await tabToLink(page);
-    const releases = page.getByRole("region", { name: "新作・新刊", exact: true });
-    await expect(releases.getByRole("link").first()).toBeFocused();
+  await test.step("おすすめの作品を Tab 1回で飛ばして、新作・新刊へ進める", async () => {
+    await page.getByRole("banner").getByRole("button", { name: "ログアウト" }).focus();
+    await pressTab(page);
+    await expect(page.getByRole("link", { name: "あなたへのおすすめ。Enter で中に入る" })).toBeFocused();
+    await pressTab(page);
+    await expect(page.getByRole("link", { name: "新作・新刊。Enter で中に入る" })).toBeFocused();
   });
 });
 

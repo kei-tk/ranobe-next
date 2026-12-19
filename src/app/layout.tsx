@@ -29,7 +29,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // next-themes が描画前に class="dark" を付けるので、そのずれの警告を抑える
     // (描画前のスクリプトが付ける data-session も同じ)
-    <html lang="ja" suppressHydrationWarning className={`${archivo.variable} ${notoSansJp.variable} h-full antialiased`}>
+    // scroll-pt-*: Tab で進んだ部品が、固定のヘッダーの裏に隠れないようにする。ヘッダーは幅が狭いと折り返して高くなるので、
+    // 幅ごとの高さ (〜639px: 154px / 〜1023px: 110px / それ以上: 62px) に、枠の上に出す案内 (SkipGroup、32px) の分を足して空ける
+    <html
+      lang="ja"
+      suppressHydrationWarning
+      className={`${archivo.variable} ${notoSansJp.variable} h-full scroll-pt-48 antialiased sm:scroll-pt-40 lg:scroll-pt-28`}
+    >
       <head>
         {/* ログイン中かどうかで変わる部分 (ホームのあなたへのおすすめ) を、サーバーの確認を待たずに最初の描画から出し分ける */}
         <script dangerouslySetInnerHTML={{ __html: SESSION_HINT_SCRIPT }} />
