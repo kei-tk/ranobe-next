@@ -7,6 +7,11 @@
 - Tailwind CSS v4 + shadcn/ui (Radix、Modernist デザインに合わせて書き換え済み)
 - Supabase (PostgreSQL + Auth)。作品データの収集と本番 DB のマイグレーションは元リポジトリ (`light-novel-finder`) で管理する。このリポジトリの [`supabase/`](supabase/) はローカルテスト用
 
+## システム構成図
+
+<img width="2560" height="1440" alt="image" src="https://github.com/user-attachments/assets/0e26e9fd-7071-4210-bbf1-58122171f862" />
+
+
 ## ドキュメント
 
 用途別の案内は [ドキュメントの目次](docs/README.md) を参照。作り直しで工夫した点や計測結果は [開発実績・面接用メモ](docs/portfolio.md) にまとめてある。
